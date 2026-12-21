@@ -79,7 +79,21 @@ function playStep(ctx,out,T,pos,t,len){ // one step of the tune: part A, A, B, A
 const LEVEL={}; // evens out loudness
 export const music={ctx:null,state:()=>({}), // app.js replaces state(): {on, room, vol, hurry}
   key:null,bus:null,pos:0,t:0,changed(){}, // app.js hears here when the sound starts or stops
-  wake(){const s=this.state();if(!s.on||!s.room)return;try{this.ctx||=(()=>{const c=new(window.AudioContext||window.webkitAudioContext)(),k=c.createDynamicsCompressor();c.onstatechange=()=>this.changed();this.vol=c.createGain();this.vol.gain.value=.5;this.vol.connect(k).connect(c.destination);return c})();if(this.ctx.state!=='running')this.ctx.resume().catch(()=>{})}catch{}},
+  open(){const c=new(window.AudioContext||window.webkitAudioContext)(),k=c.createDynamicsCompressor();c.onstatechange=()=>this.changed();
+    this.vol=c.createGain();this.vol.gain.value=.5;this.vol.connect(k).connect(c.destination);this.ctx=c;this.born=Date.now();this.beat=0},
+  // A phone cuts the sound when you leave the page, and may say "running" afterwards while staying silent. A clock that moves is the only proof.
+  clock:0,beat:0,born:0,was:false,
+  live(){return!!this.ctx&&this.ctx.state==='running'&&Date.now()-this.beat<500},
+  look(){const t=this.ctx?.currentTime;if(t!==undefined&&t!==this.clock){this.clock=t;this.beat=Date.now()}const l=this.live();if(l!==this.was){this.was=l;this.changed()}},
+  resume(){try{this.ctx?.resume().catch(()=>{})}catch{}},
+  wake(){const s=this.state();if(!s.on||!s.room)return;try{if(!this.ctx)this.open();if(this.ctx.state!=='running')this.resume()}catch{}},
+  touch(){ // called inside a tap, the one moment a phone always lets sound start
+    const s=this.state();if(!s.on||!s.room||this.live())return;
+    try{if(this.ctx&&Date.now()-this.born>1000){const old=this.ctx,at=this.pos,k=this.key;this.open();this.key=null;this.bus=null;old.onstatechange=null;old.close().catch(()=>{});this.sync();if(k===this.key)this.pos=at} // carries on where the tune stopped
+      this.wake();this.sync()}catch{}},
+  back(){ // the page is in view again: ask a few times, since a phone can refuse at first
+    this.beat=0;for(const ms of[0,250,800,1800,3500])setTimeout(()=>{if(!document.hidden&&this.ctx&&!this.live()){
+      if(ms>=800&&this.ctx.state==='running')this.ctx.suspend().then(()=>document.hidden||this.resume()).catch(()=>{});else this.resume()}},ms)},
   sync(){ // which tune should be playing now
     const s=this.state(),k=s.on&&s.room||null;if(!this.ctx)return;
     if(k!==this.key){const c=this.ctx.currentTime;if(this.bus){const b=this.bus;b.gain.setTargetAtTime(0,c,.12);setTimeout(()=>b.disconnect(),900)}
@@ -88,6 +102,6 @@ export const music={ctx:null,state:()=>({}), // app.js replaces state(): {on, ro
   tick(){const x=this.ctx;if(!x||!this.bus||x.state!=='running')return;const T=tune(this.key);if(this.t<x.currentTime)this.t=x.currentTime+.05;
     while(this.t<x.currentTime+.25){const len=30/T.bpm/(this.state().hurry?1.15:1);playStep(x,this.bus,T,this.pos++,this.t,len);this.t+=len}}
 };
-setInterval(()=>music.tick(),60);
-document.addEventListener('visibilitychange',()=>{const c=music.ctx;if(c)(document.hidden?c.suspend():c.resume()).catch(()=>{})});
-
+setInterval(()=>{music.look();music.tick()},60);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)music.ctx?.suspend().catch(()=>{});else music.back()});
+addEventListener('pageshow',e=>{if(e.persisted)music.back()});

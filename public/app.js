@@ -172,7 +172,7 @@ const clock=(t,btn='')=>`<div class="bar ${btn&&'act'}"><b>${t}</b><span class="
 const seg=(id,label,opts)=>`<fieldset><legend>${label}</legend><div class="seg">${opts.map(([v,t,s])=>`<button type="button" data-a="set" data-k="${id}" data-v="${v}" aria-pressed="${String(set[id])===String(v)}">${t}${s?`<small>${s}</small>`:''}</button>`).join('')}</div></fieldset>`;
 const score=()=>`<div class="score"><div>${esc(G.names[0])}</div><strong>${G.wins[0]} : ${G.wins[1]}</strong><div>${esc(G.names[1])}</div></div>`;
 // browsers stay silent until the first touch, so the title screen says so until the music is really playing
-const hint=()=>{const b=$('#tap');if(b)b.hidden=!set.music||music.ctx?.state==='running'};
+const hint=()=>{const b=$('#tap');if(b)b.hidden=!set.music||music.live()};
 music.changed=hint;
 const TAP='<button id="tap" data-a="tap" hidden>Tap for music</button>';
 const tuneBtn=()=>`<button class="quiet" data-a="tune">Turn music ${set.music?'off':'on'}</button>`;
@@ -296,7 +296,7 @@ const A={
 };
 app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;A[b.dataset.a](b);music.wake();music.sync();hint()});
 // any first touch or key starts the music, not only a button
-for(const e of['pointerup','touchend','keydown'])document.addEventListener(e,()=>{if(music.ctx?.state!=='running'){music.wake();music.sync()}},{passive:true});
+for(const e of['pointerup','touchend','keydown'])document.addEventListener(e,()=>music.touch(),{passive:true});
 app.addEventListener('pointerdown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]')&&document.activeElement?.id==='atk')e.preventDefault()});
 app.addEventListener('mousedown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]'))e.preventDefault()});
 app.addEventListener('input',e=>{const t=e.target;
