@@ -1,0 +1,324 @@
+import{ROOMS,IT,SPELLS,FOES}from'./rooms.js';
+import{music}from'./music.js';
+
+/* ---------- drawing ----------
+   Each picture is a string of shapes split by ";". First letter = colour, then
+   "@x,y,rx,ry" ellipse, "=x,y,w,h,r" rectangle, "M..." path. "_" = outline only. "!c5M..." = thick coloured line. */
+const INK='#1d1433';
+const P={r:'#f0443a',o:'#ff8a1f',y:'#ffcf33',g:'#3fbf73',G:'#1d7a4c',b:'#2f7bff',B:'#1f3f9e',p:'#ff8fc0',v:'#8a56e0',w:'#ffffff',n:'#9a5a2c',t:'#ecc083',s:'#c9d2dc',k:'#2a2140',l:'#b5e8f7',m:'#7b8794',u:'#e8ae2b'};
+const shapes=s=>s.split(';').filter(Boolean).map(q=>{
+  if(q[0]==='!')return `<path d="${q.slice(3)}" fill="none" stroke="${INK}" stroke-width="${+q[2]+5}"/><path d="${q.slice(3)}" fill="none" stroke="${P[q[1]]}" stroke-width="${q[2]}"/>`;
+  const f=q[0]==='_'?'none':P[q[0]],r=q.slice(1);
+  if(r[0]==='@'){const[x,y,a,b=a]=r.slice(1).split(',');return `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${f}"/>`}
+  if(r[0]==='='){const[x,y,w,h,c=0]=r.slice(1).split(',');return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${c}" fill="${f}"/>`}
+  return `<path d="${r}" fill="${f}"/>`}).join('');
+const ATT=`stroke="${INK}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"`;
+const pic=s=>`<svg viewBox="-3 -3 70 70" aria-hidden="true" ${ATT}>${shapes(s)}</svg>`;
+const at=(s,x,y,k,r=0)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${k}) translate(-32 -32)">${shapes(s)}</g>`;
+const scene=s=>`<svg class="scene" viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" aria-hidden="true" ${ATT}>${shapes(s)}</svg>`;
+const FACE={
+  ready:'w@24,27,6,8;w@41,27,6,8;k@26,28,2.5;k@43,28,2.5;_M25 43C30 47 37 47 42 42;_M17 17L28 20M47 17L38 20',
+  win:'_M19 28C21 21 28 21 29 28M36 28C38 21 45 21 46 28;kM20 37H46C45 53 21 53 20 37Z;p@33,46,6,3',
+  ko:'_M19 22L29 32M29 22L19 32M36 22L46 32M46 22L36 32;_M22 46C26 40 30 50 34 44C38 40 41 48 45 44;y@14,6,4;y@33,1,4;y@51,7,4',
+  shock:'w@23,26,8,10;w@42,26,8,10;k@22,26,2.5;k@41,26,2.5;k@32,46,6,7'};
+const body=(c,m)=>`!${c}8M8 42L-2 ${m==='win'?22:52};!${c}8M56 42L66 ${m==='win'?22:52};!${c}8M24 56V68;!${c}8M41 56V68;${c}M32 6C58 6 60 26 58 44C57 62 7 62 6 44C4 26 6 6 32 6Z;`+FACE[m];
+const fighter=(i,m,cls='fight')=>`<svg class="${cls}" viewBox="-10 -6 84 82" aria-hidden="true" ${ATT}>${shapes(body('rb'[i],m))}</svg>`;
+
+const TIERS={3:[1,2,4],5:[1,2,3,3,4],7:[1,2,2,3,3,4,4]};
+const WAIT=['The judge is putting on tiny glasses.','The judge is re-reading the bit about the explosion.','The judge has asked for a snack.','The judge is measuring the blast radius.','The judge is laughing. Nobody knows at whom.'];
+
+/* ---------- state ---------- */
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const KEY='grab-two-1';
+const store={get(k){try{return JSON.parse(localStorage.getItem(KEY+k))}catch{return null}},set(k,v){try{localStorage.setItem(KEY+k,JSON.stringify(v))}catch{}}};
+let set={mode:'net',level:1,rounds:5,secs:60,music:1,a:'',b:'',...(store.get('set')||{})};
+// rooms and spells already played on this device, so new games open the ones you haven't seen for longest
+let seen=store.get('seen')||(store.get('set')?Object.fromEntries('kitchen garage circus dungeon pirate versailles ice lab moon bathroom'.split(' ').map(k=>[k,1])):{});
+if(!seen.v3){for(let i=0;i<21;i++)if(i!==16)seen[i]||=1;seen.v3=1} // deal the newest spells first
+const fresh=a=>shuf(a).sort((x,y)=>(seen[x]||0)-(seen[y]||0))[0];
+let G=null,O=null,run=0,cpuJob=null,tts=null,mic=null,micOn=false,speaking=false;
+const save=()=>{store.set('set',set);if(O)store.set('net',{O:{...O,busy:0},G});else if(G)store.set('game',G.phase!=='final'?G:null)};
+const cpu=()=>!G.duo&&!G.net;
+music.state=()=>({on:set.music,room:G&&now().room,vol:micOn?0:speaking?.1:G?.phase==='attack'?.38:.5,hurry:(G?.phase==='pick'||G?.phase==='attack')&&G.left<10000});
+
+const now=()=>G.plan[G.r],step=()=>G.steps[G.s];
+
+function makePlan(){
+  const used=[],plan=[],sp=[];
+  for(const t of TIERS[set.rounds]){const k=fresh(Object.keys(ROOMS).filter(k=>ROOMS[k].t===t&&!used.includes(k)));used.push(k)}
+  const strays=shuf(Object.keys(IT).filter(i=>!used.includes(IT[i].k)));
+  TIERS[set.rounds].forEach((t,i)=>{
+    const own=shuf(ROOMS[used[i]].it.map((_,j)=>used[i]+'.'+j)).slice(0,6);
+    const s=+fresh(SPELLS.map((_,j)=>j).filter(j=>SPELLS[j].t===t&&!sp.includes(j)));sp.push(s);
+    plan.push({room:used[i],items:shuf([...own,strays.pop(),strays.pop()]),spell:s})});
+  return plan;
+}
+const makeGame=(plan,secs,names,x)=>({duo:false,level:set.level,rounds:plan.length,secs,names,r:0,plan,bag:[[],[]],spells:[],log:[],wins:[0,0],pts:[0,0],...x});
+function newGame(){
+  const duo=set.mode==='duo';O=null;
+  G=makeGame(makePlan(),set.secs,[set.a.trim()||(duo?'Player 1':'Red'),duo?(set.b.trim()||'Player 2'):FOES[set.level].n],{duo});
+  startRound();
+}
+function startRound(){
+  run++;G.phase='intro';G.s=0;G.picks=[[],[]];G.texts=['',''];G.cpu=null;G.last=null;G.spells.push(now().spell);
+  seen[now().room]=seen[now().spell]=Date.now();store.set('seen',seen);
+  const f=G.r%2,o=1-f;
+  G.steps=G.duo?[{k:'pick',p:f},{k:'pick',p:o,pass:1},{k:'attack',p:o},{k:'attack',p:f,pass:1}]:[{k:'pick',p:G.net?O.slot:0},{k:'attack',p:G.net?O.slot:0}];
+  cpuJob=null;if(cpu())cpuGo();
+  draw();
+}
+function go(at=Date.now()){const st=step();G.phase=st.k;G.deadline=at+(st.k==='pick'?30:G.secs)*1000;G.left=G.deadline-Date.now();draw();if(st.k==='attack')$('#atk')?.focus()}
+function endStep(){
+  const{k,p}=step();
+  if(k==='pick'){const pk=G.picks[p];for(const i of shuf(now().items))if(pk.length<2&&!pk.includes(i))pk.push(i);G.bag[p].push(...pk)}
+  else if(micOn)mic?.stop().catch(()=>{});
+  if(G.net)return netStep(k,p);
+  if(++G.s<G.steps.length){G.phase='gate';draw()}else judge();
+}
+setInterval(()=>{
+  if(G?.phase==='count'){const n=Math.ceil((G.at-srv())/1000),c=$('#num');if(n<=0)go(G.at-O.off);else if(c&&c.textContent!==String(n))c.textContent=n;return}
+  if(!G||(G.phase!=='pick'&&G.phase!=='attack'))return;
+  const total=(G.phase==='pick'?30:G.secs)*1000;G.left=Math.max(0,G.deadline-Date.now());
+  const c=$('.clock');if(c){c.textContent=Math.ceil(G.left/1000);$('.track i').style.width=G.left/total*100+'%';$('.bar').classList.toggle('hurry',G.left<10000)}
+  if(G.left<=0)endStep();
+},200);
+
+/* ---------- the AI: lives on the server, see /api ---------- */
+const list=a=>a.map(i=>IT[i].n).join(', ')||'nothing';
+async function post(u,b){
+  let r;try{r=await fetch('/api/'+u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)})}catch{throw{code:'offline'}}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:j.error||'bad'};return j}
+const past=p=>G.log.map(l=>l.texts[p]||'');
+function cpuCanned(){
+  const it=shuf(now().items).slice(0,2),[a,b]=it.map(i=>IT[i].n),s=SPELLS[now().spell].n;
+  return{items:it,text:shuf([`I cast ${s} on the ${a}, then use the ${b} to launch it straight at your head!`,`First the ${b} distracts you. Then I cast ${s} and drop the ${a} on you from the ceiling!`,`I balance the ${a} on top of the ${b}, shout "${s}!" and run away giggling while it all lands on you.`])[0]};
+}
+function cpuGo(){
+  const mine=run,pl=now();
+  cpuJob=(async()=>{
+    let out;
+    try{
+      const v=await post('ai',{k:'cpu',q:{level:G.level,room:pl.room,items:pl.items,bag:G.bag[1],spells:G.spells,past:past(1)}});
+      const n=[...new Set((v.items||[]).map(x=>(x|0)-1))].filter(x=>pl.items[x]);
+      if(n.length<2||!v.attack)throw 0;
+      out={items:n.slice(0,2).map(x=>pl.items[x]),text:String(v.attack).slice(0,600)};
+    }catch(e){if(mine!==run)return null;out=cpuCanned()}
+    if(mine===run)G.cpu=out;
+    return out})();
+}
+async function judge(){
+  if(G.net)return netJudge('judge');
+  const mine=run;G.phase='judging';draw();
+  if(cpu()){
+    if(!G.cpu){if(!cpuJob)cpuGo();await cpuJob;if(mine!==run)return}
+    if(!G.texts[1]){G.picks[1]=G.cpu.items;G.bag[1].push(...G.cpu.items);G.texts[1]=G.cpu.text;save()}
+  }
+  try{
+    const o=Math.random()<.5?[0,1]:[1,0]; // the judge never knows who is who
+    const v=await post('ai',{k:'judge',q:{room:now().room,spells:G.spells,f:o.map(p=>({picks:G.picks[p],bag:G.bag[p],past:past(p),text:G.texts[p]}))}});
+    if(mine!==run)return;
+    const sc=[];o.forEach((p,i)=>sc[p]=v.f[i]);
+    finish(sc,v.battle.replace(/\[([12])\]/g,(_,n)=>G.names[o[n-1]]));
+  }catch(e){if(mine!==run)return;G.phase='stuck';G.err=e?.code||'bad';draw()}
+}
+function finish(sc,story){
+  const t=sc.map(s=>s.c+s.d),d=t[0]-t[1]||sc[0].c-sc[1].c,win=d>0?0:d<0?1:-1;
+  sc.forEach((_,p)=>{G.pts[p]+=t[p];if(win===p||win<0)G.wins[p]++});
+  G.log.push({room:now().room,picks:G.picks,texts:G.texts,sc,story,win});G.phase='result';draw();
+}
+
+/* ---------- two phones ----------
+   O.doc is what this player has done, round by round, with server times; O.other is what the server lets us see of the other player.
+   Both phones run the same rules over the two sets of notes, so they always agree on what happens next and when. */
+const srv=()=>Date.now()+(O?.off||0);
+const mineR=()=>O.doc.rounds[G.r]||(O.doc.rounds[G.r]={}),theirs=()=>O.other?.g===O.g&&O.other.rounds[G.r]||{};
+const them=()=>O.other?.name||(O.slot?'Player 1':'Player 2');
+let timer=0;
+function openRoom(j){
+  O={code:j.code,slot:j.slot,key:j.key,g:j.meta.g,meta:j.meta,off:j.now-Date.now(),best:1e9,other:null,res:[],doc:{name:set.a.trim(),g:j.meta.g,rev:1,rounds:[]}};G=null;history.replaceState(null,'','?room='+j.code);draw();sync()}
+async function sync(x){
+  clearTimeout(timer);if(!O)return;const o=O,t=Date.now();
+  if(o.busy&&!x)return void(timer=setTimeout(sync,300));o.busy=1;let err;
+  try{
+    const j=await post('room',{a:'sync',...x,code:o.code,slot:o.slot,key:o.key,g:o.g,doc:o.doc,meta:o.slot?undefined:o.meta});if(O!==o)return;
+    const trip=Date.now()-t;if(trip<o.best){o.best=trip;o.off=j.now-(t+trip/2)}
+    o.lost=0;if('other'in j)o.other=j.other;if(j.res)j.res.forEach((v,i)=>{if(v&&j.g===o.g)o.res[i]=v});if(j.meta)o.next=j.meta;
+  }catch(e){err=e;if(O!==o)return;if(e.code==='gone'||e.code==='full'){O=null;G=null;store.set('net',null);history.replaceState(null,'','/');note=e.code==='gone'?'That room has closed.':'That room is full.';return draw()}
+    o.lost=(o.lost||0)+1}
+  o.busy=0;netTick();
+  if(O===o)timer=setTimeout(sync,document.hidden?5000:G&&(G.phase==='pick'||G.phase==='attack')?3000:1000);
+  if(x&&err)throw err;
+}
+const tell=()=>{O.doc.rev++;save();sync()};
+function netTick(){ // move on whenever both sets of notes say so
+  if(!O)return;
+  const ready=O.other&&O.other.name!=null;
+  if(O.next&&O.next.g!==O.g&&(!G||G.phase==='final')){O.meta=O.next;O.g=O.next.g;O.doc.g=O.g;O.doc.rounds=[];O.doc.rev++;O.res=[];O.next=null;G=null}
+  if(!G){if(!ready||O.other.g!==O.g)return refresh();
+    const nm=[O.doc.name||(O.slot?'Player 2':'Player 1'),them()];if(O.slot)nm.reverse();if(nm[0]===nm[1])nm[1]+=' 2';
+    G=makeGame(O.meta.plan,O.meta.secs,nm,{net:1});return startRound()}
+  const a=mineR(),b=theirs();
+  if(G.phase==='intro'&&a.in&&b.in){G.at=Math.max(a.in,b.in)+3500;G.phase='count';return draw()}
+  if(G.phase==='held'&&b.t1){G.at=Math.max(a.t1,b.t1)+4000;G.s=1;G.phase='count';return draw()}
+  if(G.phase==='sent'&&b.t2){G.phase='judging';G.since=Date.now();draw();if(!O.slot)netJudge('judge');return}
+  if((G.phase==='judging'||G.phase==='stuck'||G.phase==='hand')&&O.res[G.r]){
+    const v=O.res[G.r],o=1-O.slot;if(!b.picks)return;
+    G.picks[o]=b.picks.filter(i=>IT[i]);G.bag[o].push(...G.picks[o]);G.texts[o]=String(b.text||'');
+    return finish(v.sc,v.story.replace(/\[([01])\]/g,(_,n)=>G.names[n]))}
+  if(G.phase==='judging'&&O.slot&&!O.asking&&Date.now()-G.since>25000)netJudge('judge');
+  refresh();
+}
+function netStep(k,p){const a=mineR();
+  if(k==='pick'){a.picks=G.picks[p];a.t1=srv();G.phase='held'}else{a.text=G.texts[p].trim();a.t2=srv();G.phase='sent'}
+  draw();tell();netTick()}
+async function netJudge(a,sc){
+  if(O.asking)return;const o=O;o.asking=1;if(G.phase!=='judging'){G.phase='judging';G.since=Date.now();draw()}
+  try{while(o.busy)await new Promise(r=>setTimeout(r,100));await sync({a,r:G.r,sc})}
+  catch(e){if(O===o&&G?.phase==='judging'&&e.code!=='busy'&&e.code!=='early'){G.phase='stuck';G.err=e.code;draw()}}
+  finally{o.asking=0}
+}
+const status=()=>O.lost>2?'Lost the connection. Trying again.':!G?'Waiting for the other player to join.':G.phase==='intro'?(mineR().in?`Waiting for ${them()} to be ready.`:theirs().in?`${them()} is ready and waiting for you.`:''):G.phase==='held'?`${them()} is still choosing.`:G.phase==='sent'?`${them()} is still writing.`:'';
+function refresh(){const e=$('#net');if(e){const t=status();if(e.textContent!==t)e.textContent=t}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&O)sync()});
+
+let note='';
+/* ---------- screens ---------- */
+const me=p=>`--me:var(--${'ab'[p]})`;
+const clock=(t,btn='')=>`<div class="bar ${btn&&'act'}"><b>${t}</b><span class="clock" role="timer">${Math.ceil(G.left/1000)}</span>${btn}<div class="track"><i style="width:100%"></i></div></div>`;
+const seg=(id,label,opts)=>`<fieldset><legend>${label}</legend><div class="seg">${opts.map(([v,t,s])=>`<button type="button" data-a="set" data-k="${id}" data-v="${v}" aria-pressed="${String(set[id])===String(v)}">${t}${s?`<small>${s}</small>`:''}</button>`).join('')}</div></fieldset>`;
+const score=()=>`<div class="score"><div>${esc(G.names[0])}</div><strong>${G.wins[0]} : ${G.wins[1]}</strong><div>${esc(G.names[1])}</div></div>`;
+const tuneBtn=()=>`<button class="quiet" data-a="tune">Turn music ${set.music?'off':'on'}</button>`;
+const said=(l,p)=>esc(l.texts[p].trim())||'<em>Froze and said nothing.</em>';
+const hero=()=>{
+  const rays=[...Array(18)].map((_,i)=>{const a=i*20*Math.PI/180,b=a+.17;return `M200 130L${200+700*Math.cos(a)} ${130+700*Math.sin(a)}L${200+700*Math.cos(b)} ${130+700*Math.sin(b)}Z`}).join('');
+  const f=(i,m,x)=>`<g transform="translate(${x} 104) scale(1.5)">${shapes(body('rb'[i],m))}</g>`;
+  return `<svg class="hero" viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true" ${ATT}><rect x="-300" y="-200" width="1000" height="500" fill="#ff8a1f" stroke="none"/><path d="${rays}" fill="#ffb02e" stroke="none"/>
+  <path d="M-300 206H700V300H-300Z" fill="#ffcf33"/>${f(0,'win',40)}${f(1,'shock',264)}
+  ${at(ROOMS.kitchen.it[1][1],150,120,1.5,38)}<path d="M176 70C196 44 214 38 226 38M172 88C190 70 200 64 210 62" fill="none" stroke-width="4"/>
+  ${at(ROOMS.kitchen.it[0][1],246,60,1.55,64)}</svg>`};
+const V={
+title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParams(location.search).get('room');return `${hero()}
+  <div class="stack" style="margin-top:14px"><h1>Grab Two</h1><p>A random room. Thirty seconds to grab two things. One minute to describe the most creative, most deadly attack you can make with them.</p>
+  ${note?`<p class="card"><b>${esc(note)}</b></p>`:''}
+  ${old&&!code?`<button class="go" data-a="resume" style="background:var(--b)">Continue round ${old.r+1} of ${old.rounds}</button>`:''}</div>
+  ${code?`<div class="opts"><div class="names" style="grid-template-columns:1fr"><label for="na">Your name<input id="na" maxlength="14" autocomplete="off" value="${esc(set.a)}" placeholder="Player 2"></label></div>
+  <button class="go" data-a="join">Join room ${esc(code.toUpperCase().slice(0,4))}</button><div style="text-align:center"><button class="quiet" data-a="home">Start something else</button></div></div>`:`
+  <div class="opts">${seg('mode','Who are you fighting?',[['net','A friend','Two phones, both at once'],['duo','A friend','Pass one phone'],['cpu','The computer','On your own']])}
+  ${set.mode==='cpu'?seg('level','Pick your opponent',FOES.map((f,i)=>[i,f.n,f.d])):''}
+  <div class="names"><label for="na">${set.mode==='duo'?'Player 1':'Your name'}<input id="na" maxlength="14" autocomplete="off" value="${esc(set.a)}" placeholder="${set.mode==='cpu'?'Red':'Player 1'}"></label>${set.mode==='duo'?`<label for="nb">Player 2<input id="nb" maxlength="14" autocomplete="off" value="${esc(set.b)}" placeholder="Player 2"></label>`:net?`<label for="nc">Got a room code?<input id="nc" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type it here" style="text-transform:uppercase"></label>`:''}</div>
+  ${net?'<button class="go" id="jn" data-a="join" style="background:var(--b)" hidden>Join that room</button>':''}
+  ${seg('rounds','How many rounds?',[[3,'3'],[5,'5'],[7,'7']])}${seg('secs','Time to describe your attack',[[60,'1 minute'],[120,'2 minutes','For slower typists']])}${seg('music','Music',[[1,'On'],[0,'Off']])}
+  <button class="go" data-a="${net?'host':'new'}">${net?'Make a room':'Start the fight'}</button></div>`}`},
+lobby(){return `${hero()}<div class="stack mid" style="margin-top:16px"><b>Your room code</b><h1 style="letter-spacing:.12em;margin-right:-.12em">${O.code}</h1><p>Send the link to the other phone, or have them type the code at ${esc(location.host)}.</p>
+  <button class="go" data-a="share">${navigator.share?'Send the link':'Copy the link'}</button><p id="net" role="status"><b></b></p><button class="quiet" data-a="quit">Close the room</button></div>`},
+count(){const p=G.steps[G.s].k==='pick';return `<div class="stack mid" style="padding-top:12vh">${fighter(O.slot,'ready','fight wob')}<h2>${p?'The door is opening':'Get ready to attack'}</h2>
+  <div class="big" id="num" style="font-size:110px" role="timer">${Math.max(1,Math.ceil((G.at-srv())/1000))}</div><p>${p?'You both see the same room and the same items. Grab two.':`You have the ${G.picks[O.slot].map(i=>IT[i].n).join(' and the ')}.`}</p></div>`},
+held(){return `<div class="stack mid" style="padding-top:12vh">${fighter(O.slot,'ready','fight wob')}<h2>Got them</h2><div class="chips" style="justify-content:center">${G.picks[O.slot].map(i=>`<span class="chip">${pic(IT[i].a)}${IT[i].n}</span>`).join('')}</div><p id="net" role="status">${esc(status())}</p><button class="quiet" data-a="quit">Leave the game</button></div>`},
+sent(){return `<div class="stack mid" style="padding-top:12vh">${fighter(O.slot,'win','fight wob')}<h2>Attack launched</h2><p class="said card">${esc(G.texts[O.slot].trim())||'<em>Froze and said nothing.</em>'}</p><p id="net" role="status">${esc(status())}</p><button class="quiet" data-a="quit">Leave the game</button></div>`},
+intro(){const p=now(),R=ROOMS[p.room],s=SPELLS[p.spell],f=G.steps[0].p;return `${scene(R.sc)}<div class="stack" style="margin-top:18px">
+  ${G.r?score():''}<div><b>Round ${G.r+1} of ${G.rounds}</b><h2>${R.n}</h2><p style="margin-top:6px">${R.d}</p></div>
+  <div class="spell pop"><b>${G.duo||G.net?'You both learn':'You learn'} a new spell</b><div class="big">${s.n}</div><p>${s.d}</p></div>
+  ${G.net?`<button class="go" data-a="ready" ${mineR().in?'disabled':''}>${mineR().in?'You’re ready':'I’m ready'}</button><p id="net" role="status" style="font-weight:700">${esc(status())}</p>`:`<button class="go" data-a="go">${G.duo?esc(G.names[f])+' goes first: open the door':'Open the door'}</button>`}
+  <p>You get 30 seconds to grab two items.${G.r?' Everything from earlier rounds is still in your bag.':''}</p><div style="display:flex;justify-content:space-between">${tuneBtn()}<button class="quiet" data-a="quit">Leave the game</button></div></div>`},
+gate(){const st=step(),n=esc(G.names[st.p]);return `<div class="stack mid" style="padding-top:9vh">${fighter(st.p,'ready','fight wob')}
+  ${st.pass?`<h2>Pass the phone to ${n}</h2>`:`<h2>${G.duo?n+', get':'Get'} ready to attack</h2>`}
+  <p>${st.k==='pick'?`Same room, same items. ${n}, you have 30 seconds to grab two. What the other fighter took is a secret.`:`You have ${G.secs===60?'one minute':'two minutes'} to say exactly how you use your things. Be clever. Be terrible.`}</p>
+  <button class="go" data-a="go">${st.k==='pick'?'Open the door':'Start the clock'}</button></div>`},
+pick(){const{p}=step(),pl=now(),pk=G.picks[p];return `<div style="${me(p)}">${clock(`${G.duo?esc(G.names[p])+': grab':'Grab'} two things`)}${scene(ROOMS[pl.room].sc).replace('class="scene"','class="scene" style="height:clamp(84px,14vh,150px);border-top:4px solid var(--ink)"')}
+  <div class="items" style="margin-top:14px">${pl.items.map((i,n)=>`<button class="item pop" style="animation-delay:${n*35}ms" data-a="item" data-i="${i}" aria-pressed="${pk.includes(i)}">${pic(IT[i].a)}<span>${IT[i].n}</span></button>`).join('')}</div>
+  ${G.bag[p].length?`<p style="margin-top:14px"><b>Already in your bag:</b> ${list(G.bag[p])}.</p>`:''}
+  <div class="foot"><button class="go" id="lock" data-a="end" ${pk.length<2?'disabled':''}>${pk.length<2?'Pick '+(2-pk.length)+(pk.length?' more':''):'Take these two'}</button></div></div>`},
+attack(){const{p}=step(),bag=[...G.picks[p],...G.bag[p].filter(i=>!G.picks[p].includes(i)).reverse()];return `<div class="stack" style="gap:8px;${me(p)}">${clock(`${G.duo?esc(G.names[p])+': describe':'Describe'} your attack`,'<button class="go" data-a="end">Attack!</button>')}
+  <textarea id="atk" maxlength="600" aria-label="Your attack" placeholder="I use the ${IT[bag[0]].n} to…">${esc(G.texts[p])}</textarea>
+  ${mic?`<button class="chip" id="mic" data-a="mic" style="padding-left:11px;justify-self:start">${micOn?'Stop listening':'Say it out loud instead'}</button>`:''}
+  <p style="font-size:15px">Tap to drop a name in.${bag.length>4?' Swipe for more.':''}</p>
+  <div class="row ${bag.length>2?'two':''}">${bag.map((i,n)=>`<button class="chip ${n<2?'new':''}" data-a="add" data-t="${esc(IT[i].n)}">${pic(IT[i].a)}${IT[i].n}</button>`).join('')}</div>
+  <div class="row">${[...G.spells].reverse().map(s=>`<button class="chip sp" data-a="add" data-t="${esc(SPELLS[s].n)}" title="${esc(SPELLS[s].d)}">${SPELLS[s].n}</button>`).join('')}</div></div>`},
+judging(){return `<div class="stack mid" style="padding-top:14vh"><div style="display:flex">${fighter(0,'ready','fight wob')}${fighter(1,'ready','fight wob')}</div><h2>The judge is deciding</h2><p id="wait">${WAIT[0]}</p></div>`},
+stuck(){return `<div class="stack mid" style="padding-top:10vh"><div style="display:flex">${fighter(0,'shock')}${fighter(1,'shock')}</div><h2>The judge didn’t answer</h2>
+  <p>${G.err==='ai_off'?'The AI judge isn’t switched on for this site yet, so you decide.':G.err==='limit'?'The judge has had too many fights for now. Wait a little, or score this round yourselves.':G.err==='offline'?'This phone lost its connection for a moment.':'Something went wrong on the way to the judge. Your attacks are safe.'}</p>
+  <button class="go" data-a="judge">Ask the judge again</button><button class="quiet" data-a="hand">Score it ourselves</button></div>`},
+hand(){return `<div class="stack" style="padding-top:20px"><h2>You are the judge</h2><div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3></header><div><p class="said">${said(G,p)}</p>${[['c','Creative'],['d','Deadly']].map(([k,t])=>`<label for="h${k}${p}"><b>${t}: <output id="o${k}${p}">5</output></b><input type="range" id="h${k}${p}" min="1" max="10" value="5"></label>`).join('')}</div></section>`).join('')}</div><button class="go" data-a="scored">Give the scores</button></div>`},
+result(){const l=G.log[G.r],w=l.win,last=G.r+1>=G.rounds;return `<div class="stack" style="padding-top:18px"><div class="mid stack" style="gap:4px"><div style="display:flex">${[0,1].map(p=>fighter(p,w<0||w===p?'win':'ko')).join('')}</div>
+  <h2>${w<0?'Dead even!':esc(G.names[w])+' wins'+' the round'}</h2></div>
+  ${l.story?`<div class="card"><p id="story" style="font-size:19px;font-weight:500">${esc(l.story)}</p>${tts?`<button class="quiet" data-a="speak" style="padding-left:0">${speaking?'Stop reading':'Read it out loud'}</button>`:''}</div>`:''}
+  <div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3><b class="big" style="font-size:24px">${l.sc[p].c+l.sc[p].d}</b></header><div>
+   <div class="chips">${l.picks[p].map(i=>`<span class="chip">${pic(IT[i].a)}${IT[i].n}</span>`).join('')}</div><p class="said">${said(l,p)}</p>
+   ${[['Creative',l.sc[p].c],['Deadly',l.sc[p].d]].map(([t,n])=>`<div class="meter">${t}<span><i style="width:${n*10}%"></i></span>${n}</div>`).join('')}${l.sc[p].why?`<p class="why">${esc(l.sc[p].why)}</p>`:''}</div></section>`).join('')}</div>
+  ${score()}<button class="go" data-a="next">${last?'See who won it all':'Next room'}</button><div style="text-align:center">${tuneBtn()}</div></div>`},
+final(){const d=G.wins[0]-G.wins[1]||G.pts[0]-G.pts[1],w=d>0?0:d<0?1:-1;
+  const best=G.log.flatMap((l,r)=>[0,1].map(p=>({p,r,l,t:l.sc[p].c+l.sc[p].d}))).sort((a,b)=>b.t-a.t)[0];
+  return `<div class="stack" style="padding-top:22px"><div class="mid stack" style="gap:6px"><div style="display:flex">${[0,1].map(p=>fighter(p,w<0||w===p?'win':'ko',w===p?'fight wob':'fight')).join('')}</div>
+  <h1 style="font-size:clamp(34px,10vw,58px)">${w<0?'It’s a draw':esc(G.names[w])+' wins!'}</h1></div>${score()}<p style="text-align:center">Total points: ${G.pts[0]} to ${G.pts[1]}</p>
+  <section class="side" style="${me(best.p)}"><header><h3>Best attack of the game</h3><b class="big" style="font-size:24px">${best.t}</b></header><div><p class="said" style="font-size:19px;font-weight:500">${said(best.l,best.p)}</p><p>${esc(G.names[best.p])}, round ${best.r+1}, ${ROOMS[best.l.room].n.replace(/^The/,'the')}</p></div></section>
+  ${G.net&&O.slot?`<p style="text-align:center"><b>${esc(them())} can start another game from their phone.</b></p>`:'<button class="go" data-a="again">Fight again</button>'}<div style="text-align:center"><button class="quiet" data-a="quit">Change the setup</button></div>
+  <h3>Every battle</h3><div class="log">${G.log.map((l,r)=>`<div class="card"><h3>${r+1}. ${ROOMS[l.room].n}</h3>${l.story?`<p>${esc(l.story)}</p>`:''}${[0,1].map(p=>`<p class="said"><b>${esc(G.names[p])}, ${l.sc[p].c+l.sc[p].d}:</b> ${said(l,p)}</p>`).join('')}</div>`).join('')}</div></div>`}
+};
+let shown='';
+function draw(){
+  const ph=G?G.phase:O?'lobby':'title';
+  document.body.style.setProperty('--bg',G&&ph!=='final'?ROOMS[now().room].bg:'#ffcf33');
+  app.innerHTML=V[ph]();
+  const k=ph+(G?G.r+'-'+G.s:'');if(k!==shown){scrollTo(0,0);shown=k;note=''}
+  if(G||O)save();
+  music.sync();refresh();
+}
+setInterval(()=>{const w=$('#wait');if(w)w.textContent=WAIT[(WAIT.indexOf(w.textContent)+1)%WAIT.length]},2600);
+
+function wake(){ // after a reload or "Continue"
+  run++;cpuJob=null;
+  if(G.phase==='pick'||G.phase==='attack')G.deadline=Date.now()+(G.left||30000);
+  if(cpu()&&!G.cpu&&!['result','final'].includes(G.phase))cpuGo();
+  if(G.phase==='judging')judge();else draw();
+}
+function insert(t){const e=$('#atk');if(!e)return;const a=e.selectionStart,b=e.selectionEnd,pre=e.value.slice(0,a);
+  const s=(pre&&!/\s$/.test(pre)?' ':'')+t+' ';e.setRangeText(s,a,b,'end');typed(e)}
+const typed=e=>{G.texts[step().p]=e.value.slice(0,600);save()};
+const A={
+  set(b){const{k,v}=b.dataset;set[k]=k==='mode'?v:+v;store.set('set',set);draw();$(`[data-k="${k}"][data-v="${v}"]`)?.focus()},
+  new(){newGame()},
+  again(){if(!G.net)return newGame();post('room',{a:'again',code:O.code,slot:0,key:O.key,plan:makePlan(),secs:G.secs}).then(j=>{if(O){O.next=j.meta;netTick();sync()}}).catch(()=>{})},
+  host(b){b.disabled=true;post('room',{a:'new',name:set.a,plan:makePlan(),secs:set.secs}).then(openRoom).catch(oops)},
+  join(b){const c=$('#nc')?.value||new URLSearchParams(location.search).get('room')||'';b.disabled=true;post('room',{a:'join',code:c,name:set.a}).then(openRoom).catch(oops)},
+  home(){history.replaceState(null,'','/');draw()},
+  share(b){const url=location.origin+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two',text:'Fight me in Grab Two. Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
+  ready(b){mineR().in=srv();b.disabled=true;b.textContent='You’re ready';tell();netTick()},
+  resume(){G=store.get('game');G?wake():draw()},
+  tune(b){set.music=set.music?0:1;store.set('set',set);music.wake();music.sync();b.textContent='Turn music '+(set.music?'off':'on')},
+  quit(){run++;if(O){O=null;G=null;clearTimeout(timer);store.set('net',null);history.replaceState(null,'','/');return draw()}save();const keep=G&&G.phase!=='final'?G:null;G=null;draw();store.set('game',keep);draw()},
+  go(){go()},end:endStep,judge,
+  item(b){const pk=G.picks[step().p],i=b.dataset.i,at=pk.indexOf(i);if(at>=0)pk.splice(at,1);else{if(pk.length>1)pk.shift();pk.push(i)}
+    for(const e of app.querySelectorAll('.item'))e.setAttribute('aria-pressed',pk.includes(e.dataset.i));
+    const l=$('#lock');l.disabled=pk.length<2;l.textContent=pk.length<2?'Pick '+(2-pk.length)+(pk.length?' more':''):'Take these two';save()},
+  add(b){insert(b.dataset.t)},
+  mic(){micOn?mic.stop().catch(()=>{}):mic.start().catch(e=>{if(e?.code==='not_granted'){mic=null;$('#mic')?.remove()}})},
+  hand(){if(G.net)G.texts[1-O.slot]=String(theirs().text||'');G.phase='hand';draw()},
+  scored(){const sc=[0,1].map(p=>({c:+$('#hc'+p).value,d:+$('#hd'+p).value,why:''}));G.net?netJudge('score',sc):finish(sc,'')},
+  next(){if(speaking)tts.stop();if(++G.r<G.rounds)startRound();else{G.r--;G.phase='final';draw()}if(G.net)netTick()},
+  speak(){speaking?tts.stop():tts.speak(G.log[G.r].story).catch(e=>{if(e?.code==='not_granted'){tts=null;$('[data-a=speak]')?.remove()}})}
+};
+app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;A[b.dataset.a](b);music.wake();music.sync()});
+app.addEventListener('pointerdown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]')&&document.activeElement?.id==='atk')e.preventDefault()});
+app.addEventListener('mousedown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]'))e.preventDefault()});
+app.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='atk')typed(t);else if(t.id==='nc'){$('#jn').hidden=t.value.trim().length<4}else if(t.id==='na'||t.id==='nb'){set[t.id[1]]=t.value;store.set('set',set)}
+  else if(t.type==='range')$('#o'+t.id.slice(1)).textContent=t.value});
+
+// the browser's own voice and dictation, where it has them
+const oops=e=>{note={gone:'There is no room with that code. Check it and try again.',full:'Two people are already in that room.',offline:'No connection. Try again in a moment.'}[e?.code]||'That didn’t work. Try again.';shown='title';draw()};
+if('speechSynthesis'in window)tts={stop(){speechSynthesis.cancel()},speak(t){const u=new SpeechSynthesisUtterance(t),on=v=>{speaking=v;music.sync();const b=$('[data-a=speak]');if(b)b.textContent=v?'Stop reading':'Read it out loud'};u.rate=1.05;u.onstart=()=>on(true);u.onend=u.onerror=()=>on(false);speechSynthesis.cancel();speechSynthesis.speak(u);return Promise.resolve()}};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){const rec=new SR();rec.continuous=true;rec.lang=navigator.language||'en-US';
+  const on=v=>{micOn=v;music.sync();const b=$('#mic');if(b)b.textContent=v?'Stop listening':'Say it out loud instead'};
+  rec.onstart=()=>on(true);rec.onend=()=>on(false);
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal&&G?.phase==='attack')insert(e.results[i][0].transcript.trim())};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){mic=null;$('#mic')?.remove()}};
+  mic={start:async()=>rec.start(),stop:async()=>rec.stop()}}
+
+// pick up a two-phone game after a reload
+{const n=store.get('net'),c=new URLSearchParams(location.search).get('room');
+  if(n?.O&&(!c||c.toUpperCase()===n.O.code)){O=n.O;O.asking=0;G=n.G;history.replaceState(null,'','?room='+O.code);
+    if(G?.phase==='count')G.at||=srv()+3000;draw();sync()}
+  else draw()}

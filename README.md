@@ -1,0 +1,30 @@
+# Grab Two
+
+A cartoon battle game. A random room, 30 seconds to grab two things, one minute to describe your attack. An AI judge scores each attack for creativity and deadliness.
+
+Play it: https://grab-two-beige.vercel.app
+
+## Ways to play
+
+- **Two phones, both at once.** One player makes a room and sends the link or the 4-letter code.
+- **Pass one phone.**
+- **Against the computer.** Three opponents.
+
+## What is where
+
+| File | What it does |
+| --- | --- |
+| `public/rooms.js` | Every room, item, spell and computer opponent. Start here to add more. |
+| `public/music.js` | The battle tune for each room, played live by the page. |
+| `public/app.js` | The game itself: screens, clocks, scoring, two-phone play. |
+| `public/index.html` | The page and its styles. |
+| `api/room.js` | Two-phone rooms. Kept in Vercel's Runtime Cache for a few hours. |
+| `api/ai.js` | The computer opponent, and the judge for games on one phone. |
+| `lib/judge.js` | The judge's instructions, and checks on what players send. |
+| `lib/ai.js` | Calls Claude through Vercel AI Gateway, with limits per person and per day. |
+
+A new room also needs a tune with the same name in `public/music.js`.
+
+## The AI judge
+
+The site signs in to Vercel AI Gateway with the token Vercel gives it, so there is no key in this code. The Vercel account needs a card on file. Without the judge, players score rounds themselves.
