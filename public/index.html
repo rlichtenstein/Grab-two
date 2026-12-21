@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#ffcf33">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Rubik:wght@400;500;700&display=swap">
-<link rel="modulepreload" href="/rooms.js"><link rel="modulepreload" href="/music.js">
+<link rel="modulepreload" href="/rooms.js"><link rel="modulepreload" href="/music.js"><link rel="modulepreload" href="/draw.js"><link rel="modulepreload" href="/comic.js">
 <style>
 /* One comic palette in both themes: the room sets the ground, ink outlines everything, coral v blue fighters */
 :root{color-scheme:light;--bg:#ffcf33;--ink:#1d1433;--a:#d9301f;--b:#2f6bff;--paper:#fffdf6}
@@ -90,6 +90,7 @@ textarea{display:block;width:100%;height:112px;border:4px solid var(--ink);borde
 .wob{animation:wob 1s ease-in-out infinite alternate}@keyframes wob{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
 .log{display:grid;gap:12px}.log p+p{margin-top:6px}
 input[type=range]{width:100%;height:32px;accent-color:var(--me)}
+.comic{display:block;width:100%;max-width:520px;height:auto;margin:auto;border-radius:6px;filter:drop-shadow(0 5px 0 rgba(29,20,51,.3))}.log .comic{margin:10px auto;filter:none}
 </style>
 </head>
 <body>

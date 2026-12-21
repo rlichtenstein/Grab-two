@@ -7,6 +7,7 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).json({ error: 'post' });
     const { k, q } = req.body || {};
     if (k === 'cpu') return res.json(await ask(req, cpuPrompt(checkCpu(q)), FOE));
-    res.json(await ask(req, judgePrompt(checkJudge(q)), JUDGE, cleanVerdict));
+    const j = checkJudge(q);
+    res.json(await ask(req, judgePrompt(j), JUDGE, v => cleanVerdict(v, j)));
   } catch (e) { fail(res, e) }
 }

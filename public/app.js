@@ -1,27 +1,8 @@
 import{ROOMS,IT,SPELLS,FOES}from'./rooms.js';
 import{music}from'./music.js';
+import{ATT,shapes,pic,at,scene,body}from'./draw.js';
+import{comicSvg,comicPng}from'./comic.js';
 
-/* ---------- drawing ----------
-   Each picture is a string of shapes split by ";". First letter = colour, then
-   "@x,y,rx,ry" ellipse, "=x,y,w,h,r" rectangle, "M..." path. "_" = outline only. "!c5M..." = thick coloured line. */
-const INK='#1d1433';
-const P={r:'#f0443a',o:'#ff8a1f',y:'#ffcf33',g:'#3fbf73',G:'#1d7a4c',b:'#2f7bff',B:'#1f3f9e',p:'#ff8fc0',v:'#8a56e0',w:'#ffffff',n:'#9a5a2c',t:'#ecc083',s:'#c9d2dc',k:'#2a2140',l:'#b5e8f7',m:'#7b8794',u:'#e8ae2b'};
-const shapes=s=>s.split(';').filter(Boolean).map(q=>{
-  if(q[0]==='!')return `<path d="${q.slice(3)}" fill="none" stroke="${INK}" stroke-width="${+q[2]+5}"/><path d="${q.slice(3)}" fill="none" stroke="${P[q[1]]}" stroke-width="${q[2]}"/>`;
-  const f=q[0]==='_'?'none':P[q[0]],r=q.slice(1);
-  if(r[0]==='@'){const[x,y,a,b=a]=r.slice(1).split(',');return `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${f}"/>`}
-  if(r[0]==='='){const[x,y,w,h,c=0]=r.slice(1).split(',');return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${c}" fill="${f}"/>`}
-  return `<path d="${r}" fill="${f}"/>`}).join('');
-const ATT=`stroke="${INK}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"`;
-const pic=s=>`<svg viewBox="-3 -3 70 70" aria-hidden="true" ${ATT}>${shapes(s)}</svg>`;
-const at=(s,x,y,k,r=0)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${k}) translate(-32 -32)">${shapes(s)}</g>`;
-const scene=s=>`<svg class="scene" viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" aria-hidden="true" ${ATT}>${shapes(s)}</svg>`;
-const FACE={
-  ready:'w@24,27,6,8;w@41,27,6,8;k@26,28,2.5;k@43,28,2.5;_M25 43C30 47 37 47 42 42;_M17 17L28 20M47 17L38 20',
-  win:'_M19 28C21 21 28 21 29 28M36 28C38 21 45 21 46 28;kM20 37H46C45 53 21 53 20 37Z;p@33,46,6,3',
-  ko:'_M19 22L29 32M29 22L19 32M36 22L46 32M46 22L36 32;_M22 46C26 40 30 50 34 44C38 40 41 48 45 44;y@14,6,4;y@33,1,4;y@51,7,4',
-  shock:'w@23,26,8,10;w@42,26,8,10;k@22,26,2.5;k@41,26,2.5;k@32,46,6,7'};
-const body=(c,m)=>`!${c}8M8 42L-2 ${m==='win'?22:52};!${c}8M56 42L66 ${m==='win'?22:52};!${c}8M24 56V68;!${c}8M41 56V68;${c}M32 6C58 6 60 26 58 44C57 62 7 62 6 44C4 26 6 6 32 6Z;`+FACE[m];
 const fighter=(i,m,cls='fight')=>`<svg class="${cls}" viewBox="-10 -6 84 82" aria-hidden="true" ${ATT}>${shapes(body('rb'[i],m))}</svg>`;
 
 const TIERS={3:[1,2,4],5:[1,2,3,3,4],7:[1,2,2,3,3,4,4]};
@@ -120,13 +101,14 @@ async function judge(){
     const v=await post('ai',{k:'judge',q:{room:now().room,spells:G.spells,f:o.map(p=>({picks:G.picks[p],bag:G.bag[p],past:past(p),text:G.texts[p]}))}});
     if(mine!==run)return;
     const sc=[];o.forEach((p,i)=>sc[p]=v.f[i]);
-    finish(sc,v.battle.replace(/\[([12])\]/g,(_,n)=>G.names[o[n-1]]));
+    const u=v.scene&&[];v.scene&&o.forEach((p,i)=>u[p]=v.scene.u[i]);
+    finish(sc,v.battle.replace(/\[([12])\]/g,(_,n)=>G.names[o[n-1]]),v.scene&&{...v.scene,u});
   }catch(e){if(mine!==run)return;G.phase='stuck';G.err=e?.code||'bad';draw()}
 }
-function finish(sc,story){
+function finish(sc,story,scene){
   const t=sc.map(s=>s.c+s.d),d=t[0]-t[1]||sc[0].c-sc[1].c,win=d>0?0:d<0?1:-1;
   sc.forEach((_,p)=>{G.pts[p]+=t[p];if(win===p||win<0)G.wins[p]++});
-  G.log.push({room:now().room,picks:G.picks,texts:G.texts,sc,story,win});G.phase='result';draw();
+  G.log.push({room:now().room,picks:G.picks,texts:G.texts,sc,story,win,scene});G.phase='result';draw();
 }
 
 /* ---------- two phones ----------
@@ -166,7 +148,7 @@ function netTick(){ // move on whenever both sets of notes say so
   if((G.phase==='judging'||G.phase==='stuck'||G.phase==='hand')&&O.res[G.r]){
     const v=O.res[G.r],o=1-O.slot;if(!b.picks)return;
     G.picks[o]=b.picks.filter(i=>IT[i]);G.bag[o].push(...G.picks[o]);G.texts[o]=String(b.text||'');
-    return finish(v.sc,v.story.replace(/\[([01])\]/g,(_,n)=>G.names[n]))}
+    return finish(v.sc,v.story.replace(/\[([01])\]/g,(_,n)=>G.names[n]),v.scene)}
   if(G.phase==='judging'&&O.slot&&!O.asking&&Date.now()-G.since>25000)netJudge('judge');
   refresh();
 }
@@ -205,14 +187,14 @@ title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParam
   ${old&&!code?`<button class="go" data-a="resume" style="background:var(--b)">Continue round ${old.r+1} of ${old.rounds}</button>`:''}</div>
   ${code?`<div class="opts"><div class="names" style="grid-template-columns:1fr"><label for="na">Your name<input id="na" maxlength="14" autocomplete="off" value="${esc(set.a)}" placeholder="Player 2"></label></div>
   <button class="go" data-a="join">Join room ${esc(code.toUpperCase().slice(0,4))}</button><div style="text-align:center"><button class="quiet" data-a="home">Start something else</button></div></div>`:`
-  <div class="opts">${seg('mode','Who are you fighting?',[['net','A friend','Two phones, both at once'],['duo','A friend','Pass one phone'],['cpu','The computer','On your own']])}
+  <div class="opts">${seg('mode','Who are you fighting?',[['net','Another device','Both play at once'],['duo','Same device','Pass it back and forth'],['cpu','The computer','On your own']])}
   ${set.mode==='cpu'?seg('level','Pick your opponent',FOES.map((f,i)=>[i,f.n,f.d])):''}
   <div class="names"><label for="na">${set.mode==='duo'?'Player 1':'Your name'}<input id="na" maxlength="14" autocomplete="off" value="${esc(set.a)}" placeholder="${set.mode==='cpu'?'Red':'Player 1'}"></label>${set.mode==='duo'?`<label for="nb">Player 2<input id="nb" maxlength="14" autocomplete="off" value="${esc(set.b)}" placeholder="Player 2"></label>`:net?`<label for="nc">Got a room code?<input id="nc" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type it here" style="text-transform:uppercase"></label>`:''}</div>
   ${net?'<button class="go" id="jn" data-a="join" style="background:var(--b)" hidden>Join that room</button>':''}
   ${seg('rounds','How many rounds?',[[3,'3'],[5,'5'],[7,'7']])}${seg('secs','Time to describe your attack',[[60,'1 minute'],[120,'2 minutes','For slower typists']])}${seg('music','Music',[[1,'On'],[0,'Off']])}
-  <button class="go" data-a="${net?'host':'new'}">${net?'Make a room':'Start the fight'}</button></div>`}`},
-lobby(){return `${hero()}<div class="stack mid" style="margin-top:16px"><b>Your room code</b><h1 style="letter-spacing:.12em;margin-right:-.12em">${O.code}</h1><p>Send the link to the other phone, or have them type the code at ${esc(location.host)}.</p>
-  <button class="go" data-a="share">${navigator.share?'Send the link':'Copy the link'}</button><p id="net" role="status"><b></b></p><button class="quiet" data-a="quit">Close the room</button></div>`},
+  <button class="go" data-a="${net?'host':'new'}">${net?'Challenge a friend':'Start the fight'}</button>${net?'<p style="text-align:center;margin-top:-6px">You get a link to send them. They tap it and join.</p>':''}</div>`}`},
+lobby(){return `${hero()}<div class="stack mid" style="margin-top:16px"><b>Your challenge is ready. Room code:</b><h1 style="letter-spacing:.12em;margin-right:-.12em">${O.code}</h1><p>Send your friend the link. Or have them open ${esc(location.host)} and type in the code.</p>
+  <button class="go" data-a="share">${navigator.share?'Send the challenge':'Copy the link'}</button><p id="net" role="status"><b></b></p><button class="quiet" data-a="quit">Close the room</button></div>`},
 count(){const p=G.steps[G.s].k==='pick';return `<div class="stack mid" style="padding-top:12vh">${fighter(O.slot,'ready','fight wob')}<h2>${p?'The door is opening':'Get ready to attack'}</h2>
   <div class="big" id="num" style="font-size:110px" role="timer">${Math.max(1,Math.ceil((G.at-srv())/1000))}</div><p>${p?'You both see the same room and the same items. Grab two.':`You have the ${G.picks[O.slot].map(i=>IT[i].n).join(' and the ')}.`}</p></div>`},
 held(){return `<div class="stack mid" style="padding-top:12vh">${fighter(O.slot,'ready','fight wob')}<h2>Got them</h2><div class="chips" style="justify-content:center">${G.picks[O.slot].map(i=>`<span class="chip">${pic(IT[i].a)}${IT[i].n}</span>`).join('')}</div><p id="net" role="status">${esc(status())}</p><button class="quiet" data-a="quit">Leave the game</button></div>`},
@@ -241,8 +223,8 @@ stuck(){return `<div class="stack mid" style="padding-top:10vh"><div style="disp
   <p>${G.err==='ai_off'?'The AI judge isn’t switched on for this site yet, so you decide.':G.err==='limit'?'The judge has had too many fights for now. Wait a little, or score this round yourselves.':G.err==='offline'?'This phone lost its connection for a moment.':'Something went wrong on the way to the judge. Your attacks are safe.'}</p>
   <button class="go" data-a="judge">Ask the judge again</button><button class="quiet" data-a="hand">Score it ourselves</button><button class="quiet" data-a="quit">Leave the game</button></div>`},
 hand(){return `<div class="stack" style="padding-top:20px"><h2>You are the judge</h2><div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3></header><div><p class="said">${said(G,p)}</p>${[['c','Creative'],['d','Deadly']].map(([k,t])=>`<label for="h${k}${p}"><b>${t}: <output id="o${k}${p}">5</output></b><input type="range" id="h${k}${p}" min="1" max="10" value="5"></label>`).join('')}</div></section>`).join('')}</div><button class="go" data-a="scored">Give the scores</button></div>`},
-result(){const l=G.log[G.r],w=l.win,last=G.r+1>=G.rounds;return `<div class="stack" style="padding-top:18px"><div class="mid stack" style="gap:4px"><div style="display:flex">${[0,1].map(p=>fighter(p,w<0||w===p?'win':'ko')).join('')}</div>
-  <h2>${w<0?'Dead even!':esc(G.names[w])+' wins'+' the round'}</h2></div>
+result(){const l=G.log[G.r],w=l.win,last=G.r+1>=G.rounds;return `<div class="stack" style="padding-top:18px"><div class="mid stack" style="gap:12px"><h2>${w<0?'Dead even!':esc(G.names[w])+' wins'+' the round'}</h2><div class="pop">${comicSvg(l,G.r+1,G.names)}</div>
+  <button class="quiet" data-a="pic">${canShare()?'Send this picture':'Save this picture'}</button></div>
   ${l.story?`<div class="card"><p id="story" style="font-size:19px;font-weight:500">${esc(l.story)}</p>${tts?`<button class="quiet" data-a="speak" style="padding-left:0">${speaking?'Stop reading':'Read it out loud'}</button>`:''}</div>`:''}
   <div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3><b class="big" style="font-size:24px">${l.sc[p].c+l.sc[p].d}</b></header><div>
    <div class="chips">${l.picks[p].map(i=>`<span class="chip">${pic(IT[i].a)}${IT[i].n}</span>`).join('')}</div><p class="said">${said(l,p)}</p>
@@ -254,8 +236,12 @@ final(){const d=G.wins[0]-G.wins[1]||G.pts[0]-G.pts[1],w=d>0?0:d<0?1:-1;
   <h1 style="font-size:clamp(34px,10vw,58px)">${w<0?'It’s a draw':esc(G.names[w])+' wins!'}</h1></div>${score()}<p style="text-align:center">Total points: ${G.pts[0]} to ${G.pts[1]}</p>
   <section class="side" style="${me(best.p)}"><header><h3>Best attack of the game</h3><b class="big" style="font-size:24px">${best.t}</b></header><div><p class="said" style="font-size:19px;font-weight:500">${said(best.l,best.p)}</p><p>${esc(G.names[best.p])}, round ${best.r+1}, ${ROOMS[best.l.room].n.replace(/^The/,'the')}</p></div></section>
   ${G.net&&O.slot?`<p style="text-align:center"><b>${esc(them())} can start another game from their phone.</b></p>`:'<button class="go" data-a="again">Fight again</button>'}<div style="text-align:center"><button class="quiet" data-a="quit">Change the setup</button></div>
-  <h3>Every battle</h3><div class="log">${G.log.map((l,r)=>`<div class="card"><h3>${r+1}. ${ROOMS[l.room].n}</h3>${l.story?`<p>${esc(l.story)}</p>`:''}${[0,1].map(p=>`<p class="said"><b>${esc(G.names[p])}, ${l.sc[p].c+l.sc[p].d}:</b> ${said(l,p)}</p>`).join('')}</div>`).join('')}</div></div>`}
+  <h3>Every battle</h3><div class="log">${G.log.map((l,r)=>`<div class="card"><h3>${r+1}. ${ROOMS[l.room].n}</h3>${comicSvg(l,r+1,G.names)}${l.story?`<p>${esc(l.story)}</p>`:''}${[0,1].map(p=>`<p class="said"><b>${esc(G.names[p])}, ${l.sc[p].c+l.sc[p].d}:</b> ${said(l,p)}</p>`).join('')}</div>`).join('')}</div></div>`}
 };
+// the picture file is made as soon as the round ends, so sending it is instant
+const canShare=()=>{try{return!!navigator.canShare?.({files:[new File(['x'],'x.png',{type:'image/png'})]})}catch{return false}};
+let shot={};
+const snap=()=>{const r=G.r,l=G.log[r];if(shot.l!==l)shot={l,p:comicPng(l,r+1,G.names).then(b=>shot.l===l&&(shot.f=new File([b],`grab-two-round-${r+1}.png`,{type:'image/png'})))};return shot.p};
 let shown='';
 function draw(){
   const ph=G?G.phase:O?'lobby':'title';
@@ -263,7 +249,7 @@ function draw(){
   app.innerHTML=V[ph]();
   const k=ph+(G?G.r+'-'+G.s:'');if(k!==shown){scrollTo(0,0);shown=k;note=''}
   if(G||O)save();
-  music.sync();refresh();
+  music.sync();refresh();if(ph==='result')snap().catch(()=>{});
 }
 setInterval(()=>{const w=$('#wait');if(w)w.textContent=WAIT[(WAIT.indexOf(w.textContent)+1)%WAIT.length]},2600);
 
@@ -283,7 +269,7 @@ const A={
   host(b){b.disabled=true;post('room',{a:'new',name:set.a,plan:makePlan(),secs:set.secs}).then(openRoom).catch(oops)},
   join(b){const c=$('#nc')?.value||new URLSearchParams(location.search).get('room')||'';b.disabled=true;post('room',{a:'join',code:c,name:set.a}).then(openRoom).catch(oops)},
   home(){history.replaceState(null,'','/');draw()},
-  share(b){const url=location.origin+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two',text:'Fight me in Grab Two. Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
+  share(b){const url=location.origin+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two',text:'I challenge you to a fight in Grab Two. Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
   ready(b){mineR().in=srv();b.disabled=true;b.textContent='You’re ready';tell();netTick()},
   resume(){G=store.get('game');G?wake():draw()},
   tune(b){set.music=set.music?0:1;store.set('set',set);music.wake();music.sync();b.textContent='Turn music '+(set.music?'off':'on')},
@@ -294,6 +280,10 @@ const A={
     const l=$('#lock');l.disabled=pk.length<2;l.textContent=pk.length<2?'Pick '+(2-pk.length)+(pk.length?' more':''):'Take these two';save()},
   add(b){insert(b.dataset.t)},
   mic(){micOn?mic.stop().catch(()=>{}):mic.start().catch(e=>{if(e?.code==='not_granted'){mic=null;$('#mic')?.remove()}})},
+  async pic(b){
+    if(!shot.f)await snap().catch(()=>{});const f=shot.f;if(!f)return void(b.textContent='The picture didn’t work this time');
+    if(canShare())return navigator.share({files:[f]}).catch(()=>{});
+    const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
   hand(){if(G.net)G.texts[1-O.slot]=String(theirs().text||'');G.phase='hand';draw()},
   scored(){const sc=[0,1].map(p=>({c:+$('#hc'+p).value,d:+$('#hd'+p).value,why:''}));G.net?netJudge('score',sc):finish(sc,'')},
   next(){if(speaking)tts.stop();if(++G.r<G.rounds)startRound();else{G.r--;G.phase='final';draw()}if(G.net)netTick()},
