@@ -2,7 +2,7 @@
 
 A cartoon battle game. A random room, 30 seconds to grab two things, one minute to describe your attack. An AI judge scores each attack for creativity and deadliness.
 
-Play it: https://grab-two-beige.vercel.app
+Play it: https://grab-two-fight.vercel.app
 
 ## Ways to play
 
