@@ -50,12 +50,12 @@ export default async function handler(req, res) {
       if (!v && b.a === 'score') v = { sc: [0, 1].map(p => ({ c: Math.min(10, Math.max(1, b.sc?.[p]?.c | 0)), d: Math.min(10, Math.max(1, b.sc?.[p]?.d | 0)), why: '' })), story: '' };
       if (!v) {
         if (await get(rk(r) + ':busy')) no('busy');
-        await put(rk(r) + ':busy', 1, 40);
+        await put(rk(r) + ':busy', 1, 45);
         try {
           const o = randomInt(2) ? [0, 1] : [1, 0]; // the judge never knows who is who
           const q = checkJudge({ room: meta.plan[r].room, spells: meta.plan.slice(0, r + 1).map(x => x.spell), f: o.map(p => ({ picks: docs[p].rounds[r].picks,
             bag: docs[p].rounds.slice(0, r + 1).flatMap(x => x?.picks || []), past: docs[p].rounds.slice(0, r).map(x => x?.text || ''), text: docs[p].rounds[r].text })) });
-          const a = cleanVerdict(await ask(req, judgePrompt(q), JUDGE)), sc = [];
+          const a = await ask(req, judgePrompt(q), JUDGE, cleanVerdict), sc = [];
           o.forEach((p, i) => sc[p] = a.f[i]);
           v = { sc, story: a.battle.replace(/\[([12])\]/g, (_, n) => `[${o[n - 1]}]`) }; // [0] and [1] are now the two seats
         } catch (e) { await cache().delete('gt:' + rk(r) + ':busy'); throw e }

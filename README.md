@@ -27,4 +27,6 @@ A new room also needs a tune with the same name in `public/music.js`.
 
 ## The AI judge
 
-The site signs in to Vercel AI Gateway with the token Vercel gives it, so there is no key in this code. The Vercel account needs a card on file. Without the judge, players score rounds themselves.
+The site signs in to Vercel AI Gateway with the token Vercel gives it, so there is no key in this code. The Vercel account needs a card on file.
+
+It tries Claude first, which needs paid AI Gateway credit, then two models that Vercel's free credit covers. The list is at the top of `lib/ai.js`. If none of them answers, players score the round themselves.
