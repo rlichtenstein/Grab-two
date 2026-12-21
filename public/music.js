@@ -1,5 +1,5 @@
 /* ---------- music ----------
-   Every room has its own battle tune, played live by the page. A tune: root note, scale, speed, steps in a bar, lead and backing
+   The title screen and every room have their own battle tune, played live by the page. A tune: root note, scale, speed, steps in a bar, lead and backing
    instrument, chords for part A and B, melody A and B (steps of the scale, "." rest, "-" hold), the groove under it, and
    optionally its own backing line and extra percussion. Groove lines have two letters per step: bass (r root, f fifth, o octave),
    backing (x chord, 1-4 single notes), two drum lines (k kick, s snare, r soft snare, h hat, t tom, c clank). */
@@ -20,6 +20,7 @@ const GROOVES={
  dance:['r.o.r.o.r.o.r.o.','..x...x...x...xx','k...k...k...k...','..h.s.hh..h.s.hh'],
  jig:['r...r.r...f.','..x.x...x.x.','k...k.k...t.','h.h.h.s.h.hh']};
 const TUNES={
+title:[60,'maj',166,8,'brass','pluck',[0,4,5,4],[3,4,0,4],'0 . 4 . 7 7 . 4 6 . 4 . 8 8 . 6 7 . 5 . 9 9 . 7 8 . 6 4 6 8 . .','10 . 10 9 7 . 5 . 11 . 11 10 8 . 6 . 9 . 7 4 7 . 9 . 8 8 . 8 11 . . .','gallop'],
 kitchen:[60,'maj',168,8,'marimba','pluck',[0,5,1,4],[3,4,2,5],'4 . 2 4 . 5 4 2 7 . 5 4 . 2 4 . 3 . 5 3 . 1 3 5 6 . 4 6 . 8 6 .','5 . 7 5 . 3 5 7 8 . 6 4 . 6 8 . 9 . 6 4 . 2 4 6 7 . 5 2 . 4 5 .','dance','','....c.......c.c.'],
 garage:[52,'mix',152,8,'guitar','brass',[0,3,0,4],[0,3,0,4],'0 . 0 2 3 2 0 . 3 . 5 3 . 2 0 . 0 . 0 2 4 2 0 . 4 . 6 4 3 2 1 .','7 . 6 4 . 4 6 . 5 . 7 5 3 . 5 . 4 . 2 0 . 2 4 . 6 . 4 1 . 1 -1 .','rock'],
 circus:[60,'maj',188,8,'organ','brass',[0,0,3,4],[5,1,4,0],'7 6 7 5 4 . 2 . 4 3 4 2 0 . 4 . 3 4 5 6 7 . 5 . 8 7 6 5 4 . 6 .','7 . 9 . 7 5 . . 8 . 5 . 3 1 . . 6 7 8 6 4 . 8 . 7 4 2 4 7 . . .','march'],
@@ -77,8 +78,8 @@ function playStep(ctx,out,T,pos,t,len){ // one step of the tune: part A, A, B, A
 }
 const LEVEL={}; // evens out loudness
 export const music={ctx:null,state:()=>({}), // app.js replaces state(): {on, room, vol, hurry}
-  key:null,bus:null,pos:0,t:0,
-  wake(){const s=this.state();if(!s.on||!s.room)return;try{this.ctx||=(()=>{const c=new(window.AudioContext||window.webkitAudioContext)(),k=c.createDynamicsCompressor();this.vol=c.createGain();this.vol.gain.value=.5;this.vol.connect(k).connect(c.destination);return c})();if(this.ctx.state!=='running')this.ctx.resume().catch(()=>{})}catch{}},
+  key:null,bus:null,pos:0,t:0,changed(){}, // app.js hears here when the sound starts or stops
+  wake(){const s=this.state();if(!s.on||!s.room)return;try{this.ctx||=(()=>{const c=new(window.AudioContext||window.webkitAudioContext)(),k=c.createDynamicsCompressor();c.onstatechange=()=>this.changed();this.vol=c.createGain();this.vol.gain.value=.5;this.vol.connect(k).connect(c.destination);return c})();if(this.ctx.state!=='running')this.ctx.resume().catch(()=>{})}catch{}},
   sync(){ // which tune should be playing now
     const s=this.state(),k=s.on&&s.room||null;if(!this.ctx)return;
     if(k!==this.key){const c=this.ctx.currentTime;if(this.bus){const b=this.bus;b.gain.setTargetAtTime(0,c,.12);setTimeout(()=>b.disconnect(),900)}

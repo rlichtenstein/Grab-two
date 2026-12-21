@@ -15,7 +15,7 @@ Play it: https://grab-two-fight.vercel.app
 | File | What it does |
 | --- | --- |
 | `public/rooms.js` | Every room, item, spell and computer opponent. Start here to add more. |
-| `public/music.js` | The battle tune for each room, played live by the page. |
+| `public/music.js` | The battle tunes for the title screen and each room, played live by the page. |
 | `public/app.js` | The game itself: screens, clocks, scoring, two-phone play. |
 | `public/comic.js` | The comic strip after each round, drawn from the game's own art. The judge picks what it shows. |
 | `public/draw.js` | Turns the picture strings in `rooms.js` into drawings. |

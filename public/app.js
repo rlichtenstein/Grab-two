@@ -22,7 +22,7 @@ const fresh=a=>shuf(a).sort((x,y)=>(seen[x]||0)-(seen[y]||0))[0];
 let G=null,O=null,run=0,cpuJob=null,tts=null,mic=null,micOn=false,speaking=false;
 const save=()=>{store.set('set',set);if(O)store.set('net',{O:{...O,busy:0},G});else if(G)store.set('game',G.phase!=='final'?G:null)};
 const cpu=()=>!G.duo&&!G.net;
-music.state=()=>({on:set.music,room:G&&now().room,vol:micOn?0:speaking?.1:G?.phase==='attack'?.38:.5,hurry:(G?.phase==='pick'||G?.phase==='attack')&&G.left<10000});
+music.state=()=>({on:set.music,room:G?now().room:'title',vol:micOn?0:speaking?.1:G?.phase==='attack'?.38:.5,hurry:(G?.phase==='pick'||G?.phase==='attack')&&G.left<10000});
 
 const now=()=>G.plan[G.r],step=()=>G.steps[G.s];
 
@@ -171,6 +171,10 @@ const me=p=>`--me:var(--${'ab'[p]})`;
 const clock=(t,btn='')=>`<div class="bar ${btn&&'act'}"><b>${t}</b><span class="clock" role="timer">${Math.ceil(G.left/1000)}</span>${btn}<div class="track"><i style="width:100%"></i></div></div>`;
 const seg=(id,label,opts)=>`<fieldset><legend>${label}</legend><div class="seg">${opts.map(([v,t,s])=>`<button type="button" data-a="set" data-k="${id}" data-v="${v}" aria-pressed="${String(set[id])===String(v)}">${t}${s?`<small>${s}</small>`:''}</button>`).join('')}</div></fieldset>`;
 const score=()=>`<div class="score"><div>${esc(G.names[0])}</div><strong>${G.wins[0]} : ${G.wins[1]}</strong><div>${esc(G.names[1])}</div></div>`;
+// browsers stay silent until the first touch, so the title screen says so until the music is really playing
+const hint=()=>{const b=$('#tap');if(b)b.hidden=!set.music||music.ctx?.state==='running'};
+music.changed=hint;
+const TAP='<button id="tap" data-a="tap" hidden>Tap for music</button>';
 const tuneBtn=()=>`<button class="quiet" data-a="tune">Turn music ${set.music?'off':'on'}</button>`;
 const said=(l,p)=>esc(l.texts[p].trim())||'<em>Froze and said nothing.</em>';
 const hero=()=>{
@@ -181,7 +185,7 @@ const hero=()=>{
   ${at(ROOMS.kitchen.it[1][1],150,120,1.5,38)}<path d="M176 70C196 44 214 38 226 38M172 88C190 70 200 64 210 62" fill="none" stroke-width="4"/>
   ${at(ROOMS.kitchen.it[0][1],246,60,1.55,64)}</svg>`};
 const V={
-title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParams(location.search).get('room');return `${hero()}
+title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParams(location.search).get('room');return `${hero()}${TAP}
   <div class="stack" style="margin-top:14px"><h1>Grab Two</h1><p>A random room. Thirty seconds to grab two things. One minute to describe the most creative, most deadly attack you can make with them.</p>
   ${note?`<p class="card"><b>${esc(note)}</b></p>`:''}
   ${old&&!code?`<button class="go" data-a="resume" style="background:var(--b)">Continue round ${old.r+1} of ${old.rounds}</button>`:''}</div>
@@ -193,7 +197,7 @@ title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParam
   ${net?'<button class="go" id="jn" data-a="join" style="background:var(--b)" hidden>Join that room</button>':''}
   ${seg('rounds','How many rounds?',[[3,'3'],[5,'5'],[7,'7']])}${seg('secs','Time to describe your attack',[[60,'1 minute'],[120,'2 minutes','For slower typists']])}${seg('music','Music',[[1,'On'],[0,'Off']])}
   <button class="go" data-a="${net?'host':'new'}">${net?'Challenge a friend':'Start the fight'}</button>${net?'<p style="text-align:center;margin-top:-6px">You get a link to send them. They tap it and join.</p>':''}</div>`}`},
-lobby(){return `${hero()}<div class="stack mid" style="margin-top:16px"><b>Your challenge is ready. Room code:</b><h1 style="letter-spacing:.12em;margin-right:-.12em">${O.code}</h1><p>Send your friend the link. Or have them open ${esc(location.host)} and type in the code.</p>
+lobby(){return `${hero()}${TAP}<div class="stack mid" style="margin-top:16px"><b>Your challenge is ready. Room code:</b><h1 style="letter-spacing:.12em;margin-right:-.12em">${O.code}</h1><p>Send your friend the link. Or have them open ${esc(location.host)} and type in the code.</p>
   <button class="go" data-a="share">${navigator.share?'Send the challenge':'Copy the link'}</button><p id="net" role="status"><b></b></p><button class="quiet" data-a="quit">Close the room</button></div>`},
 count(){const p=G.steps[G.s].k==='pick';return `<div class="stack mid" style="padding-top:12vh">${fighter(O.slot,'ready','fight wob')}<h2>${p?'The door is opening':'Get ready to attack'}</h2>
   <div class="big" id="num" style="font-size:110px" role="timer">${Math.max(1,Math.ceil((G.at-srv())/1000))}</div><p>${p?'You both see the same room and the same items. Grab two.':`You have the ${G.picks[O.slot].map(i=>IT[i].n).join(' and the ')}.`}</p></div>`},
@@ -249,7 +253,7 @@ function draw(){
   app.innerHTML=V[ph]();
   const k=ph+(G?G.r+'-'+G.s:'');if(k!==shown){scrollTo(0,0);shown=k;note=''}
   if(G||O)save();
-  music.sync();refresh();if(ph==='result')snap().catch(()=>{});
+  music.sync();hint();refresh();if(ph==='result')snap().catch(()=>{});
 }
 setInterval(()=>{const w=$('#wait');if(w)w.textContent=WAIT[(WAIT.indexOf(w.textContent)+1)%WAIT.length]},2600);
 
@@ -272,6 +276,7 @@ const A={
   share(b){const url=location.origin+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two',text:'I challenge you to a fight in Grab Two. Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
   ready(b){mineR().in=srv();b.disabled=true;b.textContent='You’re ready';tell();netTick()},
   resume(){G=store.get('game');G?wake():draw()},
+  tap(){},
   tune(b){set.music=set.music?0:1;store.set('set',set);music.wake();music.sync();b.textContent='Turn music '+(set.music?'off':'on')},
   quit(){run++;if(O){O=null;G=null;clearTimeout(timer);store.set('net',null);history.replaceState(null,'','/');return draw()}save();const keep=G&&G.phase!=='final'?G:null;G=null;draw();store.set('game',keep);draw()},
   go(){go()},end:endStep,judge,
@@ -289,7 +294,9 @@ const A={
   next(){if(speaking)tts.stop();if(++G.r<G.rounds)startRound();else{G.r--;G.phase='final';draw()}if(G.net)netTick()},
   speak(){speaking?tts.stop():tts.speak(G.log[G.r].story).catch(e=>{if(e?.code==='not_granted'){tts=null;$('[data-a=speak]')?.remove()}})}
 };
-app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;A[b.dataset.a](b);music.wake();music.sync()});
+app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;A[b.dataset.a](b);music.wake();music.sync();hint()});
+// any first touch or key starts the music, not only a button
+for(const e of['pointerup','touchend','keydown'])document.addEventListener(e,()=>{if(music.ctx?.state!=='running'){music.wake();music.sync()}},{passive:true});
 app.addEventListener('pointerdown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]')&&document.activeElement?.id==='atk')e.preventDefault()});
 app.addEventListener('mousedown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]'))e.preventDefault()});
 app.addEventListener('input',e=>{const t=e.target;
@@ -311,4 +318,5 @@ if(SR){const rec=new SR();rec.continuous=true;rec.lang=navigator.language||'en-U
 {const n=store.get('net'),c=new URLSearchParams(location.search).get('room');
   if(n?.O&&(!c||c.toUpperCase()===n.O.code)){O=n.O;O.asking=0;G=n.G;history.replaceState(null,'','?room='+O.code);
     if(G?.phase==='count')G.at||=srv()+3000;draw();sync()}
-  else draw()}
+  else draw();
+  music.wake();music.sync()}
