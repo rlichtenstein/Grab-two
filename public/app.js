@@ -177,14 +177,17 @@ music.changed=hint;
 const TAP='<button id="tap" data-a="tap" hidden>Tap for music</button>';
 const tuneBtn=()=>`<button class="quiet" data-a="tune">Turn music ${set.music?'off':'on'}</button>`;
 const said=(l,p)=>esc(l.texts[p].trim())||'<em>Froze and said nothing.</em>';
-const hero=()=>{
+const hero=(fit='slice')=>{
   const rays=[...Array(18)].map((_,i)=>{const a=i*20*Math.PI/180,b=a+.17;return `M200 130L${200+700*Math.cos(a)} ${130+700*Math.sin(a)}L${200+700*Math.cos(b)} ${130+700*Math.sin(b)}Z`}).join('');
   const f=(i,m,x)=>`<g transform="translate(${x} 104) scale(1.5)">${shapes(body('rb'[i],m))}</g>`;
-  return `<svg class="hero" viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true" ${ATT}><rect x="-300" y="-200" width="1000" height="500" fill="#ff8a1f" stroke="none"/><path d="${rays}" fill="#ffb02e" stroke="none"/>
+  return `<svg class="hero" viewBox="0 0 400 240" preserveAspectRatio="xMidYMax ${fit}" aria-hidden="true" ${ATT}><rect x="-300" y="-200" width="1000" height="500" fill="#ff8a1f" stroke="none"/><path d="${rays}" fill="#ffb02e" stroke="none"/>
   <path d="M-300 206H700V300H-300Z" fill="#ffcf33"/>${f(0,'win',40)}${f(1,'shock',264)}
   ${at(ROOMS.kitchen.it[1][1],150,120,1.5,38)}<path d="M176 70C196 44 214 38 226 38M172 88C190 70 200 64 210 62" fill="none" stroke-width="4"/>
   ${at(ROOMS.kitchen.it[0][1],246,60,1.55,64)}</svg>`};
+// The way in. Phones allow no sound before a tap, so this tap is what lets the music play on the page after it.
+let splash=true;
 const V={
+splash(){const code=new URLSearchParams(location.search).get('room');return `<button class="splash" data-a="enter">${hero('meet')}<span class="logo">Grab Two</span>${code?'<b>You’ve been challenged!</b>':''}<span class="go">${code?'Tap to answer':'Tap to play'}</span></button>`},
 title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParams(location.search).get('room');return `${hero()}${TAP}
   <div class="stack" style="margin-top:14px"><h1>Grab Two</h1><p>A random room. Thirty seconds to grab two things. One minute to describe the most creative, most deadly attack you can make with them.</p>
   ${note?`<p class="card"><b>${esc(note)}</b></p>`:''}
@@ -248,7 +251,7 @@ let shot={};
 const snap=()=>{const r=G.r,l=G.log[r];if(shot.l!==l)shot={l,p:comicPng(l,r+1,G.names).then(b=>shot.l===l&&(shot.f=new File([b],`grab-two-round-${r+1}.png`,{type:'image/png'})))};return shot.p};
 let shown='';
 function draw(){
-  const ph=G?G.phase:O?'lobby':'title';
+  const ph=G?G.phase:O?'lobby':splash?'splash':'title';if(ph!=='splash')splash=false;
   document.body.style.setProperty('--bg',G&&ph!=='final'?ROOMS[now().room].bg:'#ffcf33');
   app.innerHTML=V[ph]();
   const k=ph+(G?G.r+'-'+G.s:'');if(k!==shown){scrollTo(0,0);shown=k;note=''}
@@ -277,6 +280,7 @@ const A={
   ready(b){mineR().in=srv();b.disabled=true;b.textContent='You’re ready';tell();netTick()},
   resume(){G=store.get('game');G?wake():draw()},
   tap(){},
+  enter(){splash=false;draw()},
   tune(b){set.music=set.music?0:1;store.set('set',set);music.wake();music.sync();b.textContent='Turn music '+(set.music?'off':'on')},
   quit(){run++;if(O){O=null;G=null;clearTimeout(timer);store.set('net',null);history.replaceState(null,'','/');return draw()}save();const keep=G&&G.phase!=='final'?G:null;G=null;draw();store.set('game',keep);draw()},
   go(){go()},end:endStep,judge,
@@ -296,7 +300,7 @@ const A={
 };
 app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;A[b.dataset.a](b);music.wake();music.sync();hint()});
 // any first touch or key starts the music, not only a button
-for(const e of['pointerup','touchend','keydown'])document.addEventListener(e,()=>music.touch(),{passive:true});
+for(const e of['touchend','click','keydown'])document.addEventListener(e,()=>music.touch(),{passive:true,capture:true});
 app.addEventListener('pointerdown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]')&&document.activeElement?.id==='atk')e.preventDefault()});
 app.addEventListener('mousedown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]'))e.preventDefault()});
 app.addEventListener('input',e=>{const t=e.target;
@@ -318,5 +322,4 @@ if(SR){const rec=new SR();rec.continuous=true;rec.lang=navigator.language||'en-U
 {const n=store.get('net'),c=new URLSearchParams(location.search).get('room');
   if(n?.O&&(!c||c.toUpperCase()===n.O.code)){O=n.O;O.asking=0;G=n.G;history.replaceState(null,'','?room='+O.code);
     if(G?.phase==='count')G.at||=srv()+3000;draw();sync()}
-  else draw();
-  music.wake();music.sync()}
+  else draw()}
