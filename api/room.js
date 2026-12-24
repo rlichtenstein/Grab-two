@@ -4,6 +4,7 @@ import { getCache } from '@vercel/functions';
 import { randomBytes, randomInt } from 'node:crypto';
 import { ask, fail, JUDGE } from '../lib/ai.js';
 import { checkPlan, checkJudge, judgePrompt, cleanVerdict } from '../lib/judge.js';
+import { order } from '../lib/paint.js';
 
 const TTL = 6 * 3600, ABC = 'BCDFGHJKLMNPQRSTVWXZ';
 const cache = () => getCache(), get = k => cache().get('gt:' + k), put = (k, v, ttl = TTL) => cache().set('gt:' + k, v, { ttl });
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
             bag: docs[p].rounds.slice(0, r + 1).flatMap(x => x?.picks || []), past: docs[p].rounds.slice(0, r).map(x => x?.text || ''), text: docs[p].rounds[r].text })) });
           const a = await ask(req, judgePrompt(q), JUDGE, v => cleanVerdict(v, q)), sc = [], u = [];
           o.forEach((p, i) => { sc[p] = a.f[i]; u[p] = a.scene?.u[i] });
-          v = { sc, story: a.battle.replace(/\[([12])\]/g, (_, n) => `[${o[n - 1]}]`), scene: a.scene && { ...a.scene, u } }; // [0] and [1] are now the two seats
+          v = { sc, story: a.battle.replace(/\[([12])\]/g, (_, n) => `[${o[n - 1]}]`), scene: a.scene && { ...a.scene, u }, pid: await order(q, a, o).catch(() => undefined) }; // [0] and [1] are now the two seats
         } catch (e) { await cache().delete('gt:' + rk(r) + ':busy'); throw e }
       }
       await put(rk(r), v); await put(code + ':m', meta);

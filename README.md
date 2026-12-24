@@ -23,6 +23,7 @@ Play it: https://grab-two-fight.vercel.app
 | `api/room.js` | Two-phone rooms. Kept in Vercel's Runtime Cache for a few hours. |
 | `api/ai.js` | The computer opponent, and the judge for games on one phone. |
 | `lib/judge.js` | The judge's instructions, and checks on what players send. |
+| `api/paint.js`, `lib/paint.js` | The painted picture after each round, with its own daily limit. The comic shows until it is ready, and stays if there is none. |
 | `lib/ai.js` | Calls Claude through Vercel AI Gateway, with limits per person and per day. |
 
 A new room also needs a tune with the same name in `public/music.js`.

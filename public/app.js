@@ -98,17 +98,17 @@ async function judge(){
   }
   try{
     const o=Math.random()<.5?[0,1]:[1,0]; // the judge never knows who is who
-    const v=await post('ai',{k:'judge',q:{room:now().room,spells:G.spells,f:o.map(p=>({picks:G.picks[p],bag:G.bag[p],past:past(p),text:G.texts[p]}))}});
+    const v=await post('ai',{k:'judge',o,q:{room:now().room,spells:G.spells,f:o.map(p=>({picks:G.picks[p],bag:G.bag[p],past:past(p),text:G.texts[p]}))}});
     if(mine!==run)return;
     const sc=[];o.forEach((p,i)=>sc[p]=v.f[i]);
     const u=v.scene&&[];v.scene&&o.forEach((p,i)=>u[p]=v.scene.u[i]);
-    finish(sc,v.battle.replace(/\[([12])\]/g,(_,n)=>G.names[o[n-1]]),v.scene&&{...v.scene,u});
+    finish(sc,v.battle.replace(/\[([12])\]/g,(_,n)=>G.names[o[n-1]]),v.scene&&{...v.scene,u},v.pid);
   }catch(e){if(mine!==run)return;G.phase='stuck';G.err=e?.code||'bad';draw()}
 }
-function finish(sc,story,scene){
+function finish(sc,story,scene,pid){
   const t=sc.map(s=>s.c+s.d),d=t[0]-t[1]||sc[0].c-sc[1].c,win=d>0?0:d<0?1:-1;
   sc.forEach((_,p)=>{G.pts[p]+=t[p];if(win===p||win<0)G.wins[p]++});
-  G.log.push({room:now().room,picks:G.picks,texts:G.texts,sc,story,win,scene});G.phase='result';draw();
+  G.log.push({room:now().room,picks:G.picks,texts:G.texts,sc,story,win,scene,pid});G.phase='result';draw();
 }
 
 /* ---------- two phones ----------
@@ -148,7 +148,7 @@ function netTick(){ // move on whenever both sets of notes say so
   if((G.phase==='judging'||G.phase==='stuck'||G.phase==='hand')&&O.res[G.r]){
     const v=O.res[G.r],o=1-O.slot;if(!b.picks)return;
     G.picks[o]=b.picks.filter(i=>IT[i]);G.bag[o].push(...G.picks[o]);G.texts[o]=String(b.text||'');
-    return finish(v.sc,v.story.replace(/\[([01])\]/g,(_,n)=>G.names[n]),v.scene)}
+    return finish(v.sc,v.story.replace(/\[([01])\]/g,(_,n)=>G.names[n]),v.scene,v.pid)}
   if(G.phase==='judging'&&O.slot&&!O.asking&&Date.now()-G.since>25000)netJudge('judge');
   refresh();
 }
@@ -230,7 +230,7 @@ stuck(){return `<div class="stack mid" style="padding-top:10vh"><div style="disp
   <p>${G.err==='ai_off'?'The AI judge isn’t switched on for this site yet, so you decide.':G.err==='limit'?'The judge has had too many fights for now. Wait a little, or score this round yourselves.':G.err==='offline'?'This phone lost its connection for a moment.':'Something went wrong on the way to the judge. Your attacks are safe.'}</p>
   <button class="go" data-a="judge">Ask the judge again</button><button class="quiet" data-a="hand">Score it ourselves</button><button class="quiet" data-a="quit">Leave the game</button></div>`},
 hand(){return `<div class="stack" style="padding-top:20px"><h2>You are the judge</h2><div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3></header><div><p class="said">${said(G,p)}</p>${[['c','Creative'],['d','Deadly']].map(([k,t])=>`<label for="h${k}${p}"><b>${t}: <output id="o${k}${p}">5</output></b><input type="range" id="h${k}${p}" min="1" max="10" value="5"></label>`).join('')}</div></section>`).join('')}</div><button class="go" data-a="scored">Give the scores</button></div>`},
-result(){const l=G.log[G.r],w=l.win,last=G.r+1>=G.rounds;return `<div class="stack" style="padding-top:18px"><div class="mid stack" style="gap:12px"><h2>${w<0?'Dead even!':esc(G.names[w])+' wins'+' the round'}</h2><div class="pop" style="width:100%">${comicSvg(l,G.r+1,G.names)}</div>
+result(){const l=G.log[G.r],w=l.win,last=G.r+1>=G.rounds;return `<div class="stack" style="padding-top:18px"><div class="mid stack" style="gap:12px"><h2>${w<0?'Dead even!':esc(G.names[w])+' wins'+' the round'}</h2><div class="art">${art(l,G.r)}</div>
   <button class="quiet" data-a="pic">${canShare()?'Send this picture':'Save this picture'}</button></div>
   ${l.story?`<div class="card"><p id="story" style="font-size:19px;font-weight:500">${esc(l.story)}</p>${tts?`<button class="quiet" data-a="speak" style="padding-left:0">${speaking?'Stop reading':'Read it out loud'}</button>`:''}</div>`:''}
   <div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3><b class="big" style="font-size:24px">${l.sc[p].c+l.sc[p].d}</b></header><div>
@@ -243,10 +243,19 @@ final(){const d=G.wins[0]-G.wins[1]||G.pts[0]-G.pts[1],w=d>0?0:d<0?1:-1;
   <h1 style="font-size:clamp(34px,10vw,58px)">${w<0?'It’s a draw':esc(G.names[w])+' wins!'}</h1></div>${score()}<p style="text-align:center">Total points: ${G.pts[0]} to ${G.pts[1]}</p>
   <section class="side" style="${me(best.p)}"><header><h3>Best attack of the game</h3><b class="big" style="font-size:24px">${best.t}</b></header><div><p class="said" style="font-size:19px;font-weight:500">${said(best.l,best.p)}</p><p>${esc(G.names[best.p])}, round ${best.r+1}, ${ROOMS[best.l.room].n.replace(/^The/,'the')}</p></div></section>
   ${G.net&&O.slot?`<p style="text-align:center"><b>${esc(them())} can start another game from their phone.</b></p>`:'<button class="go" data-a="again">Fight again</button>'}<div style="text-align:center"><button class="quiet" data-a="quit">Change the setup</button></div>
-  <h3>Every battle</h3><div class="log">${G.log.map((l,r)=>`<div class="card"><h3>${r+1}. ${ROOMS[l.room].n}</h3>${comicSvg(l,r+1,G.names)}${l.story?`<p>${esc(l.story)}</p>`:''}${[0,1].map(p=>`<p class="said"><b>${esc(G.names[p])}, ${l.sc[p].c+l.sc[p].d}:</b> ${said(l,p)}</p>`).join('')}</div>`).join('')}</div></div>`}
+  <h3>Every battle</h3><div class="log">${G.log.map((l,r)=>`<div class="card"><h3>${r+1}. ${ROOMS[l.room].n}</h3><div class="art">${art(l,r)}</div>${l.story?`<p>${esc(l.story)}</p>`:''}${[0,1].map(p=>`<p class="said"><b>${esc(G.names[p])}, ${l.sc[p].c+l.sc[p].d}:</b> ${said(l,p)}</p>`).join('')}</div>`).join('')}</div></div>`}
 };
 // the picture file is made as soon as the round ends, so sending it is instant
 const canShare=()=>{try{return!!navigator.canShare?.({files:[new File(['x'],'x.png',{type:'image/png'})]})}catch{return false}};
+// The painted picture takes a few seconds, so the comic shows first and the painting takes its place. If there is none, the comic stays.
+const paints={};
+function paint(l){
+  const p=l.pid;if(!p)return{};if(paints[p])return paints[p];const o=paints[p]={wait:1};
+  fetch('/api/paint?id='+p).then(r=>r.ok?r.blob():0).then(async b=>{if(!b)return;const url=URL.createObjectURL(b),i=new Image();i.src=url;await i.decode();o.blob=b;o.url=url}).catch(()=>{}).then(()=>{o.wait=0;
+    document.querySelectorAll(`[data-pid="${p}"]`).forEach(e=>{const r=+e.dataset.r;if(G?.log[r]===l)e.parentNode.innerHTML=art(l,r)})});
+  return o}
+function art(l,r){const o=paint(l),d=`data-pid="${l.pid||''}" data-r="${r}"`;
+  return o.url?`<img class="comic pop" ${d} src="${o.url}" alt="Painting of the battle: ${esc(l.story)}">`:`<div class="${o.wait?'':'still'}" ${d}>${comicSvg(l,r+1,G.names)}${o.wait?'<p class="wob" role="status">The artist is painting this…</p>':''}</div>`}
 let shot={};
 const snap=()=>{const r=G.r,l=G.log[r];if(shot.l!==l)shot={l,p:comicPng(l,r+1,G.names).then(b=>shot.l===l&&(shot.f=new File([b],`grab-two-and-fight-round-${r+1}.png`,{type:'image/png'})))};return shot.p};
 let shown='';
@@ -290,7 +299,8 @@ const A={
   add(b){insert(b.dataset.t)},
   mic(){micOn?mic.stop().catch(()=>{}):mic.start().catch(e=>{if(e?.code==='not_granted'){mic=null;$('#mic')?.remove()}})},
   async pic(b){
-    if(!shot.f)await snap().catch(()=>{});const f=shot.f;if(!f)return void(b.textContent='The picture didn’t work this time');
+    const big=paints[G.log[G.r].pid]?.blob;if(!big&&!shot.f)await snap().catch(()=>{});
+    const f=big?new File([big],`grab-two-and-fight-round-${G.r+1}.${big.type.split('/')[1].replace('jpeg','jpg')}`,{type:big.type}):shot.f;if(!f)return void(b.textContent='The picture didn’t work this time');
     if(canShare())return navigator.share({files:[f]}).catch(()=>{});
     const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
   hand(){if(G.net)G.texts[1-O.slot]=String(theirs().text||'');G.phase='hand';draw()},
