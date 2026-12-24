@@ -187,9 +187,9 @@ const hero=(fit='slice')=>{
 // The way in. Phones allow no sound before a tap, so this tap is what lets the music play on the page after it.
 let splash=true;
 const V={
-splash(){const code=new URLSearchParams(location.search).get('room');return `<button class="splash" data-a="enter">${hero('meet')}<span class="logo">Grab Two</span>${code?'<b>You’ve been challenged!</b>':''}<span class="go">${code?'Tap to answer':'Tap to play'}</span></button>`},
+splash(){const code=new URLSearchParams(location.search).get('room');return `<button class="splash" data-a="enter">${hero('meet')}<span class="logo">Grab Two <br>and Fight!</span>${code?'<b>You’ve been challenged!</b>':''}<span class="go">${code?'Tap to answer':'Tap to play'}</span></button>`},
 title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParams(location.search).get('room');return `${hero()}${TAP}
-  <div class="stack" style="margin-top:14px"><h1>Grab Two</h1><p>A random room. Thirty seconds to grab two things. One minute to describe the most creative, most deadly attack you can make with them.</p>
+  <div class="stack" style="margin-top:14px"><h1>Grab Two and Fight!</h1><p>A random room. Thirty seconds to grab two things. One minute to describe the most creative, most deadly attack you can make with them.</p>
   ${note?`<p class="card"><b>${esc(note)}</b></p>`:''}
   ${old&&!code?`<button class="go" data-a="resume" style="background:var(--b)">Continue round ${old.r+1} of ${old.rounds}</button>`:''}</div>
   ${code?`<div class="opts"><div class="names" style="grid-template-columns:1fr"><label for="na">Your name<input id="na" maxlength="14" autocomplete="off" value="${esc(set.a)}" placeholder="Player 2"></label></div>
@@ -248,7 +248,7 @@ final(){const d=G.wins[0]-G.wins[1]||G.pts[0]-G.pts[1],w=d>0?0:d<0?1:-1;
 // the picture file is made as soon as the round ends, so sending it is instant
 const canShare=()=>{try{return!!navigator.canShare?.({files:[new File(['x'],'x.png',{type:'image/png'})]})}catch{return false}};
 let shot={};
-const snap=()=>{const r=G.r,l=G.log[r];if(shot.l!==l)shot={l,p:comicPng(l,r+1,G.names).then(b=>shot.l===l&&(shot.f=new File([b],`grab-two-round-${r+1}.png`,{type:'image/png'})))};return shot.p};
+const snap=()=>{const r=G.r,l=G.log[r];if(shot.l!==l)shot={l,p:comicPng(l,r+1,G.names).then(b=>shot.l===l&&(shot.f=new File([b],`grab-two-and-fight-round-${r+1}.png`,{type:'image/png'})))};return shot.p};
 let shown='';
 function draw(){
   const ph=G?G.phase:O?'lobby':splash?'splash':'title';if(ph!=='splash')splash=false;
@@ -276,7 +276,7 @@ const A={
   host(b){b.disabled=true;post('room',{a:'new',name:set.a,plan:makePlan(),secs:set.secs}).then(openRoom).catch(oops)},
   join(b){const c=$('#nc')?.value||new URLSearchParams(location.search).get('room')||'';b.disabled=true;post('room',{a:'join',code:c,name:set.a}).then(openRoom).catch(oops)},
   home(){history.replaceState(null,'','/');draw()},
-  share(b){const url=location.origin+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two',text:'I challenge you to a fight in Grab Two. Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
+  share(b){const url=location.origin+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two and Fight!',text:'I challenge you to a game of Grab Two and Fight! Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
   ready(b){mineR().in=srv();b.disabled=true;b.textContent='You’re ready';tell();netTick()},
   resume(){G=store.get('game');G?wake():draw()},
   tap(){},

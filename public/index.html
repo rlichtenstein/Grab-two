@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Grab Two</title>
+<title>Grab Two and Fight!</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Grab two things from a random room. Describe your attack. The judge decides who wins.">
-<meta property="og:title" content="Grab Two">
+<meta property="og:title" content="Grab Two and Fight!">
 <meta property="og:description" content="Grab two things from a random room and describe your most creative, most deadly attack.">
 <meta name="theme-color" content="#ffcf33">
 <link rel="icon" href="/icon.svg">
@@ -41,7 +41,7 @@ button{cursor:pointer;touch-action:manipulation}
 #tap{position:absolute;top:12px;left:12px;min-height:44px;padding:8px 16px;border:3px solid var(--ink);border-radius:99px;background:#fffdf6;color:var(--ink);font-weight:700;animation:tapin .3s .6s both}@keyframes tapin{from{opacity:0;transform:scale(.8)}}
 .hero{display:block;width:100vw;margin-inline:calc(50% - 50vw);height:clamp(210px,36vh,340px)}
 .splash{display:flex;flex-direction:column;align-items:center;gap:22px;width:100%;min-height:100vh;min-height:100dvh;padding:0 0 32px;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer}
-.splash .hero{height:clamp(300px,52vh,560px)}.splash .logo{font:400 clamp(52px,17vw,104px)/1 "Dela Gothic One",sans-serif;margin-top:auto;animation:pop .5s cubic-bezier(.2,1.6,.5,1) backwards}.splash b{font-size:20px}
+.splash .hero{height:clamp(300px,52vh,560px)}.splash .logo{white-space:nowrap;font:400 clamp(40px,13.5vw,96px)/1.05 "Dela Gothic One",sans-serif;margin-top:auto;animation:pop .5s cubic-bezier(.2,1.6,.5,1) backwards}.splash b{font-size:20px}
 .splash .go{display:grid;place-items:center;max-width:420px;margin-bottom:auto;animation:beat 1.1s ease-in-out infinite}@keyframes beat{50%{transform:scale(1.05)}}
 .opts{display:grid;gap:18px;margin-top:16px}
 fieldset{border:0;margin:0;padding:0}
@@ -99,7 +99,7 @@ input[type=range]{width:100%;height:32px;accent-color:var(--me)}
 </head>
 <body>
 <main id="app"></main>
-<noscript>Grab Two needs JavaScript to run.</noscript>
+<noscript>This game needs JavaScript to run.</noscript>
 <script type="module" src="/app.js"></script>
 </body>
 </html>
