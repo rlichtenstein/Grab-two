@@ -1,6 +1,6 @@
 # Grab Two and Fight!
 
-A cartoon battle game. A random room, 30 seconds to grab two things, one minute to describe your attack. An AI judge scores each attack for creativity and deadliness.
+A cartoon battle game. A random room, 30 seconds to grab two things, one minute to describe your attack. An AI judge scores each attack for creativity and deadliness. Leave out either of the two things you grabbed and you get zero for creativity.
 
 Play it: https://grab-two-fight.vercel.app
 

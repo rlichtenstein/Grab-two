@@ -48,7 +48,7 @@ export default async function handler(req, res) {
       const r = Math.min(6, Math.max(0, b.r | 0)), docs = slot ? [other, mine] : [mine, other];
       if (docs.some(d => !d || d.g !== g || !d.rounds[r]?.t2) || !meta.plan[r] || meta.g !== g) no('early');
       let v = await get(rk(r));
-      if (!v && b.a === 'score') v = { sc: [0, 1].map(p => ({ c: Math.min(10, Math.max(1, b.sc?.[p]?.c | 0)), d: Math.min(10, Math.max(1, b.sc?.[p]?.d | 0)), why: '' })), story: '' };
+      if (!v && b.a === 'score') v = { sc: [0, 1].map(p => ({ c: Math.min(10, Math.max(0, b.sc?.[p]?.c | 0)), d: Math.min(10, Math.max(1, b.sc?.[p]?.d | 0)), why: '' })), story: '' };
       if (!v) {
         if (await get(rk(r) + ':busy')) no('busy');
         await put(rk(r) + ':busy', 1, 45);
