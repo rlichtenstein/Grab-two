@@ -6,7 +6,8 @@ export default async function handler(req, res) {
   try {
     const id = String(new URL(req.url, 'http://x').searchParams.get('id') || '');
     const p = /^[\w-]{16}$/.test(id) && await painting(req, id);
-    if (!p) return res.status(404).json({ error: 'none' });
+    if (!p || p === 'none') return res.status(404).json({ error: 'none' });
+    if (p === 'wait') return res.status(503).json({ error: 'wait' });
     res.setHeader('content-type', p.type);
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('cache-control', 'public, max-age=86400, s-maxage=86400, immutable');

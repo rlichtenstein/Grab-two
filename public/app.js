@@ -251,11 +251,19 @@ const canShare=()=>{try{return!!navigator.canShare?.({files:[new File(['x'],'x.p
 const paints={};
 function paint(l){
   const p=l.pid;if(!p)return{};if(paints[p])return paints[p];const o=paints[p]={wait:1};
-  fetch('/api/paint?id='+p).then(r=>r.ok?r.blob():0).then(async b=>{if(!b)return;const url=URL.createObjectURL(b),i=new Image();i.src=url;await i.decode();o.blob=b;o.url=url}).catch(()=>{}).then(()=>{o.wait=0;
-    document.querySelectorAll(`[data-pid="${p}"]`).forEach(e=>{const r=+e.dataset.r;if(G?.log[r]===l)e.parentNode.innerHTML=art(l,r)})});
+  const show=()=>{o.wait=0;document.querySelectorAll(`[data-pid="${p}"]`).forEach(e=>{const r=+e.dataset.r;if(G?.log[r]===l)e.parentNode.innerHTML=art(l,r)})};
+  // a phone that dims or drops its connection for a moment loses the picture on its way, so keep asking
+  let n=0,busy=0,t=0;
+  o.ask=async()=>{if(busy||!o.wait)return;busy=1;clearTimeout(t);n++;let none=0;
+    try{const r=await fetch('/api/paint?id='+p,{signal:AbortSignal.timeout?.(45000)});none=r.status===404;
+      if(r.ok){const b=await r.blob(),url=URL.createObjectURL(b),i=new Image();i.src=url;await i.decode();o.blob=b;o.url=url}}catch{}
+    busy=0;if(o.url||none||n>=10)show();else if(!document.hidden)t=setTimeout(o.ask,Math.min(6000,800*n))};
+  o.ask();
   return o}
 function art(l,r){const o=paint(l),d=`data-pid="${l.pid||''}" data-r="${r}"`;
   return o.url?`<img class="comic pop" ${d} src="${o.url}" alt="Painting of the battle: ${esc(l.story)}">`:`<div class="${o.wait?'':'still'}" ${d}>${comicSvg(l,r+1,G.names)}${o.wait?'<p class="wob" role="status">The artist is painting this…</p>':''}</div>`}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)for(const k in paints)paints[k].ask?.()});
+addEventListener('online',()=>{for(const k in paints)paints[k].ask?.()});
 let shot={};
 const snap=()=>{const r=G.r,l=G.log[r];if(shot.l!==l)shot={l,p:comicPng(l,r+1,G.names).then(b=>shot.l===l&&(shot.f=new File([b],`grab-two-and-fight-round-${r+1}.png`,{type:'image/png'})))};return shot.p};
 let shown='';
@@ -333,3 +341,10 @@ if(SR){const rec=new SR();rec.continuous=true;rec.lang=navigator.language||'en-U
   if(n?.O&&(!c||c.toUpperCase()===n.O.code)){O=n.O;O.asking=0;G=n.G;history.replaceState(null,'','?room='+O.code);
     if(G?.phase==='count')G.at||=srv()+3000;draw();sync()}
   else draw()}
+
+// A page left open from before an update would play by the old rules. Between fights it quietly loads the new one; the game carries on where it was.
+const stamp=()=>fetch('/app.js',{method:'HEAD',cache:'no-store'}).then(r=>r.ok&&r.headers.get('etag')).catch(()=>0);
+let made=0;stamp().then(v=>made=v);
+const idle=()=>!document.hidden&&(G?G.net&&G.phase==='final':!document.activeElement?.matches('input'));
+async function renew(){if(!made||!idle())return;const v=await stamp();if(v&&v!==made&&idle())location.reload()}
+document.addEventListener('visibilitychange',renew);setInterval(renew,60000);
