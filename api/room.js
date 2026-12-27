@@ -5,10 +5,13 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { ask, fail, JUDGE } from '../lib/ai.js';
 import { checkPlan, checkJudge, judgePrompt, cleanVerdict } from '../lib/judge.js';
 import { order } from '../lib/paint.js';
+import { on, open, wallet, charge } from '../lib/purse.js';
 
 const TTL = 6 * 3600, ABC = 'BCDFGHJKLMNPQRSTVWXZ';
 const cache = () => getCache(), get = k => cache().get('gt:' + k), put = (k, v, ttl = TTL) => cache().set('gt:' + k, v, { ttl });
 const no = code => { throw { code } };
+// whoever made the room pays for its judge. Kept apart from meta, which both players see.
+const host = async (req, code) => { const w = on() && wallet(req); if (w) { await open(req, w); await put(code + ':w', w.id) } };
 const name = n => String(n || '').trim().slice(0, 14);
 const cleanDoc = (d, key) => ({ key, name: name(d.name), rev: +d.rev || 0, g: +d.g || 0, rounds: (Array.isArray(d.rounds) ? d.rounds : []).slice(0, 7).map(r => r ? {
   in: +r.in || 0, t1: +r.t1 || 0, t2: +r.t2 || 0, picks: (Array.isArray(r.picks) ? r.picks : []).slice(0, 2).map(String), text: String(r.text || '').slice(0, 600) } : null) });
@@ -24,6 +27,7 @@ export default async function handler(req, res) {
       const meta = { g: 1, plan: checkPlan(b.plan), secs: b.secs === 120 ? 120 : 60 }, key = randomBytes(9).toString('base64url');
       let code; do code = Array.from({ length: 4 }, () => ABC[randomInt(ABC.length)]).join(''); while (await get(code + ':m'));
       await put(code + ':m', meta); await put(code + ':0', { key, name: name(b.name), rev: 0, g: 1, rounds: [] });
+      await host(req, code).catch(e => console.error('host', e?.message)); // tried again when the judge is asked
       return res.json({ code, slot: 0, key, meta, now });
     }
     const code = String(b.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), meta = await get(code + ':m');
@@ -53,12 +57,14 @@ export default async function handler(req, res) {
         if (await get(rk(r) + ':busy')) no('busy');
         await put(rk(r) + ':busy', 1, 45);
         try {
+          if (slot === 0) await host(req, code);
           const o = randomInt(2) ? [0, 1] : [1, 0]; // the judge never knows who is who
           const q = checkJudge({ room: meta.plan[r].room, spells: meta.plan.slice(0, r + 1).map(x => x.spell), f: o.map(p => ({ picks: docs[p].rounds[r].picks,
             bag: docs[p].rounds.slice(0, r + 1).flatMap(x => x?.picks || []), past: docs[p].rounds.slice(0, r).map(x => x?.text || ''), text: docs[p].rounds[r].text })) });
-          const a = await ask(req, judgePrompt(q), JUDGE, v => cleanVerdict(v, q)), sc = [], u = [];
+          let paid = false;
+          const a = await charge(await get(code + ':w'), p => ask(req, judgePrompt(q), JUDGE, v => cleanVerdict(v, q), paid = p)), sc = [], u = [];
           o.forEach((p, i) => { sc[p] = a.f[i]; u[p] = a.scene?.u[i] });
-          v = { sc, story: a.battle.replace(/\[([12])\]/g, (_, n) => `[${o[n - 1]}]`), scene: a.scene && { ...a.scene, u }, pid: await order(q, a, o).catch(() => undefined) }; // [0] and [1] are now the two seats
+          v = { sc, story: a.battle.replace(/\[([12])\]/g, (_, n) => `[${o[n - 1]}]`), scene: a.scene && { ...a.scene, u }, pid: await order(q, a, o, paid).catch(() => undefined) }; // [0] and [1] are now the two seats
         } catch (e) { await cache().delete('gt:' + rk(r) + ':busy'); throw e }
       }
       await put(rk(r), v); await put(code + ':m', meta);

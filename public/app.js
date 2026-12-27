@@ -3,6 +3,9 @@ import{music}from'./music.js';
 import{ATT,shapes,pic,at,scene,body}from'./draw.js';
 import{comicSvg,comicPng}from'./comic.js';
 
+// In the iPhone app this is the bridge to the native side (ios/GrabTwo/GameViewController.swift). On the web it does not exist and nothing below that asks for it shows.
+const APP=window.GrabTwoApp,SITE=APP?.site||location.origin;
+
 const fighter=(i,m,cls='fight')=>`<svg class="${cls}" viewBox="-10 -6 84 82" aria-hidden="true" ${ATT}>${shapes(body('rb'[i],m))}</svg>`;
 
 const TIERS={3:[1,2,4],5:[1,2,3,3,4],7:[1,2,2,3,3,4,4]};
@@ -43,7 +46,7 @@ function newGame(){
   startRound();
 }
 function startRound(){
-  run++;G.phase='intro';G.s=0;G.picks=[[],[]];G.texts=['',''];G.cpu=null;G.last=null;G.spells.push(now().spell);
+  run++;G.phase='intro';G.s=0;G.picks=[[],[]];G.texts=['',''];G.cpu=null;G.last=null;G.n=crypto.randomUUID();G.spells.push(now().spell);
   seen[now().room]=seen[now().spell]=Date.now();store.set('seen',seen);
   const f=G.r%2,o=1-f;
   G.steps=G.duo?[{k:'pick',p:f},{k:'pick',p:o,pass:1},{k:'attack',p:o},{k:'attack',p:f,pass:1}]:[{k:'pick',p:G.net?O.slot:0},{k:'attack',p:G.net?O.slot:0}];
@@ -66,10 +69,30 @@ setInterval(()=>{
   if(G.left<=0)endStep();
 },200);
 
+/* ---------- the shop ----------
+   Each round the AI judges uses up one battle; players can always score rounds themselves for nothing. The server keeps the count (lib/purse.js), and says on:0 while there is no paywall.
+   In the iPhone app Apple sells the packs. It also wants a clear yes before anything is sent to an AI. */
+let panel='',after=null; // 'ask', 'shop' or 'back' covers the current screen
+const shop={on:0,left:0,packs:null,busy:false,note:'',mail:false};
+// this device's battles belong to whoever knows this secret, so it is made here and never shown
+const WALLET=APP?.wallet||store.get('wallet')||(()=>{const w='web-'+btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/[+/=]/g,c=>({'+':'-','/':'_'})[c]||'');store.set('wallet',w);return w})();
+const aiSaid=()=>APP?store.get('ai'):1,aiReady=()=>aiSaid()===1&&(!shop.on||shop.left>0);
+const battles=n=>`${n} judged battle${n===1?'':'s'}`;
+const shopChanged=c=>{const was=shop.on;Object.assign(shop,c);if(panel==='shop'||panel==='back'||was!==shop.on&&!G&&!O&&!splash&&!document.activeElement?.matches('input'))draw();else{const e=$('#left');if(e)e.textContent=battles(shop.left)+' left'}};
+const count=()=>post('shop',{a:'open'}).then(j=>shopChanged(APP?{on:j.on,left:j.left||0}:j)).catch(()=>{});
+const openShop=()=>{shop.note='';panel='shop';if(APP)APP.post('packs');count();draw()};
+const SHOPERR={offline:'No connection. Try again in a moment.',limit:'Too many tries for now. Wait a little and try again.',email:'That doesn’t look like an email address.',code:'That code isn’t right, or it has run out. Check it, or ask for a new one.',mail:'The email couldn’t be sent. Try again in a moment.'};
+const shopTry=async(f,oh)=>{shopChanged({busy:true,note:''});try{await f()}catch(e){shopChanged({note:oh||SHOPERR[e?.code]||'That didn’t work, and nothing was charged. Try again in a moment.'})}finally{shopChanged({busy:false})}};
+function gate(fn,net){ // before a new game
+  if(aiSaid()==null||net&&aiSaid()!==1){after=()=>gate(fn,net);panel=net&&aiSaid()===0?'asknet':'ask';return draw()}
+  if(net==='host'&&shop.on&&shop.left<1){after=null;return openShop()}
+  fn()}
+if(APP)APP.update=shopChanged;
+
 /* ---------- the AI: lives on the server, see /api ---------- */
 const list=a=>a.map(i=>IT[i].n).join(', ')||'nothing';
 async function post(u,b){
-  let r;try{r=await fetch('/api/'+u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)})}catch{throw{code:'offline'}}
+  let r;try{r=await fetch('/api/'+u,{method:'POST',headers:{'content-type':'application/json','x-wallet':WALLET},body:JSON.stringify(b)})}catch{throw{code:'offline'}}
   const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:j.error||'bad'};return j}
 const past=p=>G.log.map(l=>l.texts[p]||'');
 function cpuCanned(){
@@ -81,6 +104,7 @@ function cpuGo(){
   cpuJob=(async()=>{
     let out;
     try{
+      if(!aiReady())throw 0;
       const v=await post('ai',{k:'cpu',q:{level:G.level,room:pl.room,items:pl.items,bag:G.bag[1],spells:G.spells,past:past(1)}});
       const n=[...new Set((v.items||[]).map(x=>(x|0)-1))].filter(x=>pl.items[x]);
       if(n.length<2||!v.attack)throw 0;
@@ -96,14 +120,17 @@ async function judge(){
     if(!G.cpu){if(!cpuJob)cpuGo();await cpuJob;if(mine!==run)return}
     if(!G.texts[1]){G.picks[1]=G.cpu.items;G.bag[1].push(...G.cpu.items);G.texts[1]=G.cpu.text;save()}
   }
+  if(aiSaid()!==1){G.phase='hand';return draw()}
+  if(!aiReady()){G.phase='stuck';G.err='broke';return draw()}
   try{
     const o=Math.random()<.5?[0,1]:[1,0]; // the judge never knows who is who
-    const v=await post('ai',{k:'judge',o,q:{room:now().room,spells:G.spells,f:o.map(p=>({picks:G.picks[p],bag:G.bag[p],past:past(p),text:G.texts[p]}))}});
+    const v=await post('ai',{k:'judge',o,n:G.n,q:{room:now().room,spells:G.spells,f:o.map(p=>({picks:G.picks[p],bag:G.bag[p],past:past(p),text:G.texts[p]}))}});
     if(mine!==run)return;
+    count();
     const sc=[];o.forEach((p,i)=>sc[p]=v.f[i]);
     const u=v.scene&&[];v.scene&&o.forEach((p,i)=>u[p]=v.scene.u[i]);
     finish(sc,v.battle.replace(/\[([12])\]/g,(_,n)=>G.names[o[n-1]]),v.scene&&{...v.scene,u},v.pid);
-  }catch(e){if(mine!==run)return;G.phase='stuck';G.err=e?.code||'bad';draw()}
+  }catch(e){if(mine!==run)return;G.phase='stuck';G.err=e?.code||'bad';if(G.err==='broke')shop.on=1,shop.left=0;draw()}
 }
 function finish(sc,story,scene,pid){
   const t=sc.map(s=>s.c+s.d),d=t[0]-t[1]||sc[0].c-sc[1].c,win=d>0?0:d<0?1:-1;
@@ -148,6 +175,7 @@ function netTick(){ // move on whenever both sets of notes say so
   if((G.phase==='judging'||G.phase==='stuck'||G.phase==='hand')&&O.res[G.r]){
     const v=O.res[G.r],o=1-O.slot;if(!b.picks)return;
     G.picks[o]=b.picks.filter(i=>IT[i]);G.bag[o].push(...G.picks[o]);G.texts[o]=String(b.text||'');
+    if(!O.slot&&v.story)count(); // the player who made the challenge pays for the judge
     return finish(v.sc,v.story.replace(/\[([01])\]/g,(_,n)=>G.names[n]),v.scene,v.pid)}
   if(G.phase==='judging'&&O.slot&&!O.asking&&Date.now()-G.since>25000)netJudge('judge');
   refresh();
@@ -186,7 +214,23 @@ const hero=(fit='slice')=>{
   ${at(ROOMS.kitchen.it[0][1],246,60,1.55,64)}</svg>`};
 // The way in. Phones allow no sound before a tap, so this tap is what lets the music play on the page after it.
 let splash=true;
+const appBar=()=>APP&&aiSaid()===0||shop.on?`<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 16px">${aiSaid()===0?'<b>You score the rounds</b><button class="quiet" data-a="ask">Use the AI judge</button>':`<b id="left">${battles(shop.left)} left</b><button class="quiet" data-a="shop">Get more</button>`}</div>`:'';
+const appLinks=()=>APP?`<div style="text-align:center"><button class="quiet" data-a="ask">About the AI judge</button><button class="quiet" data-a="page" data-p="privacy">Privacy</button><button class="quiet" data-a="page" data-p="support">Help</button></div>`:'';
+const askPanel=net=>`<div class="stack" style="padding-top:22px"><div class="mid stack"><div style="display:flex">${fighter(0,'ready')}${fighter(1,'ready')}</div><h2>Can an AI judge read your attacks?</h2></div>
+  <div class="card stack"><p>It scores each attack and writes what happens in the battle.</p><p><b>What gets sent:</b> what you write, plus the items, spells and room. Not the name you typed.</p><p><b>Who gets it:</b> Claude, made by Anthropic. If Claude is busy, Meta or Mistral. Google’s AI paints the picture.</p><p>Don’t put anything private in an attack.</p></div>
+  <button class="go" data-a="aiyes">Yes, use the AI judge</button>${net?'<p style="text-align:center">Fights between two devices need the AI judge.</p><button class="quiet" data-a="shut">Go back</button>':'<button class="quiet" data-a="aino">No, we’ll score it ourselves</button>'}<button class="quiet" data-a="page" data-p="privacy">Read the privacy page</button></div>`;
 const V={
+ask(){return askPanel()},asknet(){return askPanel(1)},
+shop(){const p=shop.packs||[];return `<div class="stack" style="padding-top:22px"><div class="mid stack"><div style="display:flex">${fighter(0,'win')}${fighter(1,'win')}</div><h2>${shop.left?battles(shop.left)+' left':'You’re out of judged battles'}</h2></div>
+  ${shop.note?`<p class="card" role="status"><b>${esc(shop.note)}</b></p>`:''}${shop.note&&shop.left&&G?'<button class="go" data-a="shut" style="background:var(--b)">Back to the fight</button>':''}
+  <div class="card stack"><p>Each round the AI judge scores uses one battle, and comes with a painted picture when the artist is free. If the judge doesn’t answer, you keep the battle.</p>${APP?'':'<p>Challenge a friend and they play free. Only you use battles.</p>'}<p>Score rounds yourselves and you can play as much as you like for free.</p></div>
+  ${p.map(x=>`<button class="go" data-a="buy" data-id="${esc(x.id)}" ${shop.busy?'disabled':''}>${x.battles} battles for ${esc(x.price)}</button>`).join('')||`<p style="text-align:center" role="status">${shop.note?'':APP?'Asking the App Store for prices.':shop.packs?'Battles aren’t on sale just now.':'Getting the prices.'}</p>`}
+  <p style="font-size:15px;text-align:center">${APP?'Battles stay on this iPhone and can’t be moved to another one.':'You pay on Stripe’s page. Battles stay in this browser.'}</p>${!APP&&shop.mail?'<button class="quiet" data-a="back">Move battles I bought to this device</button>':''}${APP?'':'<div style="text-align:center"><button class="quiet" data-a="page" data-p="privacy">Privacy</button><button class="quiet" data-a="page" data-p="support">Help</button></div>'}<button class="quiet" data-a="shut">${G?'Back to the fight':'Done'}</button></div>`},
+back(){return `<div class="stack" style="padding-top:22px"><h2>Move your battles here</h2><p>Type the email you used when you paid. We’ll send it a code.</p>
+  <div class="names" style="grid-template-columns:1fr"><label for="em">Email<input id="em" type="email" autocomplete="email" maxlength="190" value="${esc(shop.email||'')}"></label></div>
+  <button class="go" data-a="code" ${shop.busy?'disabled':''} ${shop.sent?'style="background:var(--b)"':''}>${shop.sent?'Send a new code':'Send me a code'}</button>
+  ${shop.sent?`<div class="names" style="grid-template-columns:1fr"><label for="cd">Six-digit code<input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label></div><button class="go" data-a="move" ${shop.busy?'disabled':''}>Move my battles</button>`:''}
+  ${shop.note?`<p class="card" role="status"><b>${esc(shop.note)}</b></p>`:''}<button class="quiet" data-a="shop">Go back</button></div>`},
 splash(){const code=new URLSearchParams(location.search).get('room');return `<button class="splash" data-a="enter">${hero('meet')}<span class="logo">Grab Two <br>and Fight!</span>${code?'<b>You’ve been challenged!</b>':''}<span class="go">${code?'Tap to answer':'Tap to play'}</span></button>`},
 title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParams(location.search).get('room');return `${hero()}${TAP}
   <div class="stack" style="margin-top:14px"><h1>Grab Two and Fight!</h1><p>A random room. Thirty seconds to grab two things. One minute to describe the most creative, most deadly attack you can make with them.</p>
@@ -194,13 +238,13 @@ title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParam
   ${old&&!code?`<button class="go" data-a="resume" style="background:var(--b)">Continue round ${old.r+1} of ${old.rounds}</button>`:''}</div>
   ${code?`<div class="opts"><div class="names" style="grid-template-columns:1fr"><label for="na">Your name<input id="na" maxlength="14" autocomplete="off" value="${esc(set.a)}" placeholder="Player 2"></label></div>
   <button class="go" data-a="join">Join room ${esc(code.toUpperCase().slice(0,4))}</button><div style="text-align:center"><button class="quiet" data-a="home">Start something else</button></div></div>`:`
-  <div class="opts">${seg('mode','Who are you fighting?',[['net','Another device','Both play at once'],['duo','Same device','Pass it back and forth'],['cpu','The computer','On your own']])}
+  <div class="opts">${appBar()}${seg('mode','Who are you fighting?',[['net','Another device','Both play at once'],['duo','Same device','Pass it back and forth'],['cpu','The computer','On your own']])}
   ${set.mode==='cpu'?seg('level','Pick your opponent',FOES.map((f,i)=>[i,f.n,f.d])):''}
   <div class="names"><label for="na">${set.mode==='duo'?'Player 1':'Your name'}<input id="na" maxlength="14" autocomplete="off" value="${esc(set.a)}" placeholder="${set.mode==='cpu'?'Red':'Player 1'}"></label>${set.mode==='duo'?`<label for="nb">Player 2<input id="nb" maxlength="14" autocomplete="off" value="${esc(set.b)}" placeholder="Player 2"></label>`:net?`<label for="nc">Got a room code?<input id="nc" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type it here" style="text-transform:uppercase"></label>`:''}</div>
   ${net?'<button class="go" id="jn" data-a="join" style="background:var(--b)" hidden>Join that room</button>':''}
   ${seg('rounds','How many rounds?',[[3,'3'],[5,'5'],[7,'7']])}${seg('secs','Time to describe your attack',[[60,'1 minute'],[120,'2 minutes','For slower typists']])}${seg('music','Music',[[1,'On'],[0,'Off']])}
-  <button class="go" data-a="${net?'host':'new'}">${net?'Challenge a friend':'Start the fight'}</button>${net?'<p style="text-align:center;margin-top:-6px">You get a link to send them. They tap it and join.</p>':''}</div>`}`},
-lobby(){return `${hero()}${TAP}<div class="stack mid" style="margin-top:16px"><b>Your challenge is ready. Room code:</b><h1 style="letter-spacing:.12em;margin-right:-.12em">${O.code}</h1><p>Send your friend the link. Or have them open ${esc(location.host)} and type in the code.</p>
+  <button class="go" data-a="${net?'host':'new'}">${net?'Challenge a friend':'Start the fight'}</button>${net?'<p style="text-align:center;margin-top:-6px">You get a link to send them. They tap it and join.</p>':''}${appLinks()}</div>`}`},
+lobby(){return `${hero()}${TAP}<div class="stack mid" style="margin-top:16px"><b>Your challenge is ready. Room code:</b><h1 style="letter-spacing:.12em;margin-right:-.12em">${O.code}</h1><p>Send your friend the link. Or have them open ${esc(new URL(SITE).host)} and type in the code.</p>
   <button class="go" data-a="share">${navigator.share?'Send the challenge':'Copy the link'}</button><p id="net" role="status"><b></b></p><button class="quiet" data-a="quit">Close the room</button></div>`},
 count(){const p=G.steps[G.s].k==='pick';return `<div class="stack mid" style="padding-top:12vh">${fighter(O.slot,'ready','fight wob')}<h2>${p?'The door is opening':'Get ready to attack'}</h2>
   <div class="big" id="num" style="font-size:110px" role="timer">${Math.max(1,Math.ceil((G.at-srv())/1000))}</div><p>${p?'You both see the same room and the same items. Grab two.':`You have the ${G.picks[O.slot].map(i=>IT[i].n).join(' and the ')}.`}</p></div>`},
@@ -222,11 +266,15 @@ pick(){const{p}=step(),pl=now(),pk=G.picks[p];return `<div style="${me(p)}">${cl
 attack(){const{p}=step(),bag=[...G.picks[p],...G.bag[p].filter(i=>!G.picks[p].includes(i)).reverse()];return `<div class="stack" style="gap:8px;${me(p)}">${clock(`${G.duo?esc(G.names[p])+': describe':'Describe'} your attack`,'<button class="go" data-a="end">Attack!</button>')}
   <textarea id="atk" maxlength="600" aria-label="Your attack" placeholder="I use the ${IT[bag[0]].n} to…">${esc(G.texts[p])}</textarea>
   ${mic?`<button class="chip" id="mic" data-a="mic" style="padding-left:11px;justify-self:start">${micOn?'Stop listening':'Say it out loud instead'}</button>`:''}
-  <p style="font-size:15px"><b>Use both new items, or you get 0 for creativity.</b> Tap to drop a name in.${bag.length>4?' Swipe for more.':''}</p>
+  <p style="font-size:15px"><b>Use both new items, or you get 0 for creativity.</b> Tap to drop a name in.${bag.length>4?' Swipe for more.':''}${APP?' Or tap the microphone on the keyboard and say it.':''}</p>
   <div class="row ${bag.length>2?'two':''}">${bag.map((i,n)=>`<button class="chip ${n<2?'new':''}" data-a="add" data-t="${esc(IT[i].n)}">${pic(IT[i].a)}${IT[i].n}</button>`).join('')}</div>
   <div class="row">${[...G.spells].reverse().map(s=>`<button class="chip sp" data-a="add" data-t="${esc(SPELLS[s].n)}" title="${esc(SPELLS[s].d)}">${SPELLS[s].n}</button>`).join('')}</div></div>`},
 judging(){return `<div class="stack mid" style="padding-top:14vh"><div style="display:flex">${fighter(0,'ready','fight wob')}${fighter(1,'ready','fight wob')}</div><h2>The judge is deciding</h2><p id="wait">${WAIT[0]}</p></div>`},
-stuck(){return `<div class="stack mid" style="padding-top:10vh"><div style="display:flex">${fighter(0,'shock')}${fighter(1,'shock')}</div><h2>The judge didn’t answer</h2>
+stuck(){if(G.err==='broke'&&G.net&&O.slot)return `<div class="stack mid" style="padding-top:10vh"><div style="display:flex">${fighter(0,'shock')}${fighter(1,'shock')}</div><h2>${esc(them())} is out of judged battles</h2>
+  <p>Your attacks are safe. ${esc(them())} can get more, or you two can score this round yourselves for free.</p>
+  <button class="go" data-a="hand">Score it ourselves</button><button class="quiet" data-a="quit">Leave the game</button></div>`;if(G.err==='broke')return `<div class="stack mid" style="padding-top:10vh"><div style="display:flex">${fighter(0,'shock')}${fighter(1,'shock')}</div><h2>You’re out of judged battles</h2>
+  <p>Your attacks are safe. Get more battles for the AI judge, or score this round yourselves for free.</p>
+  <button class="go" data-a="shop">Get more battles</button><button class="go" data-a="hand" style="background:var(--b)">Score it ourselves</button><button class="quiet" data-a="quit">Leave the game</button></div>`;return `<div class="stack mid" style="padding-top:10vh"><div style="display:flex">${fighter(0,'shock')}${fighter(1,'shock')}</div><h2>The judge didn’t answer</h2>
   <p>${G.err==='ai_off'?'The AI judge isn’t switched on for this site yet, so you decide.':G.err==='limit'?'The judge has had too many fights for now. Wait a little, or score this round yourselves.':G.err==='offline'?'This phone lost its connection for a moment.':'Something went wrong on the way to the judge. Your attacks are safe.'}</p>
   <button class="go" data-a="judge">Ask the judge again</button><button class="quiet" data-a="hand">Score it ourselves</button><button class="quiet" data-a="quit">Leave the game</button></div>`},
 hand(){return `<div class="stack" style="padding-top:20px"><h2>You are the judge</h2><p>Didn’t use both new items? That’s a 0 for creativity.</p><div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3></header><div><p class="said">${said(G,p)}</p>${[['c','Creative'],['d','Deadly']].map(([k,t])=>`<label for="h${k}${p}"><b>${t}: <output id="o${k}${p}">5</output></b><input type="range" id="h${k}${p}" min="${k==='c'?0:1}" max="10" value="5"></label>`).join('')}</div></section>`).join('')}</div><button class="go" data-a="scored">Give the scores</button></div>`},
@@ -236,7 +284,7 @@ result(){const l=G.log[G.r],w=l.win,last=G.r+1>=G.rounds;return `<div class="sta
   <div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3><b class="big" style="font-size:24px">${l.sc[p].c+l.sc[p].d}</b></header><div>
    <div class="chips">${l.picks[p].map(i=>`<span class="chip">${pic(IT[i].a)}${IT[i].n}</span>`).join('')}</div><p class="said">${said(l,p)}</p>
    ${[['Creative',l.sc[p].c],['Deadly',l.sc[p].d]].map(([t,n])=>`<div class="meter">${t}<span><i style="width:${n*10}%"></i></span>${n}</div>`).join('')}${l.sc[p].miss?.length?`<p style="font-weight:700">Zero for creativity: never used the ${l.sc[p].miss.filter(i=>IT[i]).map(i=>IT[i].n).join(' or the ')}.</p>`:''}${l.sc[p].why?`<p class="why">${esc(l.sc[p].why)}</p>`:''}</div></section>`).join('')}</div>
-  ${score()}<button class="go" data-a="next">${last?'See who won it all':'Next room'}</button><div style="text-align:center">${tuneBtn()}</div></div>`},
+  ${score()}<button class="go" data-a="next">${last?'See who won it all':'Next room'}</button><div style="text-align:center">${tuneBtn()}${APP?'<button class="quiet" data-a="page" data-p="support">Report a problem</button>':''}</div></div>`},
 final(){const d=G.wins[0]-G.wins[1]||G.pts[0]-G.pts[1],w=d>0?0:d<0?1:-1;
   const best=G.log.flatMap((l,r)=>[0,1].map(p=>({p,r,l,t:l.sc[p].c+l.sc[p].d}))).sort((a,b)=>b.t-a.t)[0];
   return `<div class="stack" style="padding-top:22px"><div class="mid stack" style="gap:6px"><div style="display:flex">${[0,1].map(p=>fighter(p,w<0||w===p?'win':'ko',w===p?'fight wob':'fight')).join('')}</div>
@@ -268,7 +316,7 @@ let shot={};
 const snap=()=>{const r=G.r,l=G.log[r];if(shot.l!==l)shot={l,p:comicPng(l,r+1,G.names).then(b=>shot.l===l&&(shot.f=new File([b],`grab-two-and-fight-round-${r+1}.png`,{type:'image/png'})))};return shot.p};
 let shown='';
 function draw(){
-  const ph=G?G.phase:O?'lobby':splash?'splash':'title';if(ph!=='splash')splash=false;
+  const ph=panel||(G?G.phase:O?'lobby':splash?'splash':'title');if(ph!=='splash')splash=false;
   document.body.style.setProperty('--bg',G&&ph!=='final'?ROOMS[now().room].bg:'#ffcf33');
   app.innerHTML=V[ph]();
   const k=ph+(G?G.r+'-'+G.s:'');if(k!==shown){scrollTo(0,0);shown=k;note=''}
@@ -288,12 +336,21 @@ function insert(t){const e=$('#atk');if(!e)return;const a=e.selectionStart,b=e.s
 const typed=e=>{G.texts[step().p]=e.value.slice(0,600);save()};
 const A={
   set(b){const{k,v}=b.dataset;set[k]=k==='mode'?v:+v;store.set('set',set);draw();$(`[data-k="${k}"][data-v="${v}"]`)?.focus()},
-  new(){newGame()},
-  again(){if(!G.net)return newGame();post('room',{a:'again',code:O.code,slot:0,key:O.key,plan:makePlan(),secs:G.secs}).then(j=>{if(O){O.next=j.meta;netTick();sync()}}).catch(()=>{})},
-  host(b){b.disabled=true;post('room',{a:'new',name:set.a,plan:makePlan(),secs:set.secs}).then(openRoom).catch(oops)},
-  join(b){const c=$('#nc')?.value||new URLSearchParams(location.search).get('room')||'';b.disabled=true;post('room',{a:'join',code:c,name:set.a}).then(openRoom).catch(oops)},
+  new(){gate(newGame)},
+  ask(){after=null;panel='ask';draw()},shop:openShop,page(b){APP?APP.post('page',b.dataset.p):open('/'+b.dataset.p+'.html')},
+  buy(b){if(APP)return APP.post('buy',b.dataset.id);
+    shopTry(async()=>{const j=await post('shop',{a:'buy',pack:b.dataset.id,room:O?.code});save();location.href=j.url;await new Promise(r=>setTimeout(r,8000))})},
+  back(){shop.note='';shop.sent=false;panel='back';draw();$('#em').focus()},
+  code(){const email=shop.email=$('#em').value.trim();shopTry(async()=>{await post('shop',{a:'code',email});shopChanged({sent:true,note:'If battles were bought with that email, a code is on its way. It can take a minute.'})})},
+  move(){const email=shop.email=$('#em').value.trim(),code=$('#cd').value;shopTry(async()=>{const j=await post('shop',{a:'move',email,code});panel='shop';shopChanged({left:j.left,sent:false,note:j.moved?`${battles(j.moved)} moved here.`:'There were no battles left to move.'})})},
+  shut(){panel='';after=null;if(G?.phase==='stuck'&&G.err==='broke'&&aiReady())return judge();draw()},
+  aiyes(){store.set('ai',1);const f=after;panel='';after=null;draw();f?.()},
+  aino(){store.set('ai',0);const f=after;panel='';after=null;draw();f?.()},
+  again(){if(!G.net)return gate(newGame);if(shop.on&&shop.left<1)return openShop();post('room',{a:'again',code:O.code,slot:0,key:O.key,plan:makePlan(),secs:G.secs}).then(j=>{if(O){O.next=j.meta;netTick();sync()}}).catch(()=>{})},
+  host(b){gate(()=>{b.disabled=true;post('room',{a:'new',name:set.a,plan:makePlan(),secs:set.secs}).then(openRoom).catch(oops)},'host')},
+  join(b){const c=$('#nc')?.value||new URLSearchParams(location.search).get('room')||'';gate(()=>{b.disabled=true;post('room',{a:'join',code:c,name:set.a}).then(openRoom).catch(oops)},'join')},
   home(){history.replaceState(null,'','/');draw()},
-  share(b){const url=location.origin+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two and Fight!',text:'I challenge you to a game of Grab Two and Fight! Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
+  share(b){const url=SITE+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two and Fight!',text:'I challenge you to a game of Grab Two and Fight! Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
   ready(b){mineR().in=srv();b.disabled=true;b.textContent='You’re ready';tell();netTick()},
   resume(){G=store.get('game');G?wake():draw()},
   tap(){},
@@ -336,6 +393,15 @@ if(SR){const rec=new SR();rec.continuous=true;rec.lang=navigator.language||'en-U
   rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){mic=null;$('#mic')?.remove()}};
   mic={start:async()=>rec.start(),stop:async()=>rec.stop()}}
 
+count();
+{ // back from paying
+  const q=new URLSearchParams(location.search),id=q.get('paid');
+  if(id||q.get('shop')){const code=q.get('room'),old=store.get('game');history.replaceState(null,'',code?'?room='+code:'/');splash=false;
+    if(!code&&old?.phase==='stuck')G=old; // straight back to the round that was waiting for the judge
+    panel='shop';
+    if(id)shopTry(async()=>{for(let i=0;;i++){const j=await post('shop',{a:'paid',id});
+      if(j.added||i>4)return shopChanged({left:j.left,note:j.added?`${j.added} battles added. Thank you!`:'Your payment is still going through. The battles arrive as soon as it does.'});await new Promise(r=>setTimeout(r,1500))}},'We couldn’t check your payment just now. If you paid, the battles will still arrive.')}}
+addEventListener('pageshow',e=>{if(e.persisted){shopChanged({busy:false});count()}}); // the Back button from the payment page
 // pick up a two-phone game after a reload
 {const n=store.get('net'),c=new URLSearchParams(location.search).get('room');
   if(n?.O&&(!c||c.toUpperCase()===n.O.code)){O=n.O;O.asking=0;G=n.G;history.replaceState(null,'','?room='+O.code);

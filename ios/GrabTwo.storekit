@@ -1,0 +1,27 @@
+{
+  "identifier" : "7A2E91C4",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "3B7D10A2",
+      "localizations" : [ { "description" : "25 rounds scored by the AI judge.", "displayName" : "25 Battles", "locale" : "en_US" } ],
+      "productID" : "com.rlichtenstein.grabtwo.battles25",
+      "referenceName" : "25 battles",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "6.99",
+      "familyShareable" : false,
+      "internalID" : "3B7D10A3",
+      "localizations" : [ { "description" : "100 rounds scored by the AI judge.", "displayName" : "100 Battles", "locale" : "en_US" } ],
+      "productID" : "com.rlichtenstein.grabtwo.battles100",
+      "referenceName" : "100 battles",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {},
+  "subscriptionGroups" : [],
+  "version" : { "major" : 4, "minor" : 0 }
+}
