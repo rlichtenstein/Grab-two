@@ -22,7 +22,7 @@ In Vercel: the project, Settings, Environment Variables. Use the test values for
 ## Before real money
 
 - [ ] Vercel on a paid plan. Hobby is for non-commercial use only.
-- [ ] A real contact address in `public/support.html`.
+- [x] A real contact address in `public/support.html`.
 - [ ] One purchase and one refund on a Preview with Stripe's test card, 4242 4242 4242 4242.
 - [ ] Enough AI Gateway credit, with automatic top-up. A battle costs about 4.3 cents.
 - [ ] Decide about sales tax. Nothing is collected now.

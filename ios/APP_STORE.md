@@ -4,7 +4,7 @@ Bundle ID: `com.rlichtenstein.grabtwo`. Copy each ID exactly; an ID can't be cha
 
 ## Before sending it to Apple
 
-- [ ] Put a real contact address in `public/support.html` (it says `CONTACT_ADDRESS`).
+- [x] A real contact address in `public/support.html`.
 - [ ] Merge this branch, so the privacy and help pages are live.
 - [ ] Turn on the paywall: everything in `../PAYWALL.md`. Until then the app is free too, and Apple's reviewer won't see the shop.
 - [ ] Buy a pack in TestFlight, on a real iPhone. The test copy (`.dev`) can't sell packs, because they belong to the real bundle ID.
