@@ -9,9 +9,9 @@ final class GameFiles: NSObject, WKURLSchemeHandler {
     static let home = URL(string: "grabtwo://game/")!
     #if DEBUG
     /// Set GT_SITE to try the app against tools/dev.mjs.
-    static let site = URL(string: ProcessInfo.processInfo.environment["GT_SITE"] ?? "https://grab-two-fight.vercel.app")!
+    static let site = URL(string: ProcessInfo.processInfo.environment["GT_SITE"] ?? "https://grabtwoandfight.com")!
     #else
-    static let site = URL(string: "https://grab-two-fight.vercel.app")!
+    static let site = URL(string: "https://grabtwoandfight.com")!
     #endif
 
     private var calls: [ObjectIdentifier: Task<Void, Never>] = [:]

@@ -15,7 +15,7 @@ In Vercel: the project, Settings, Environment Variables. Use the test values for
 | `MAIL_FROM` | optional | a sender on a domain verified in Resend, like `Grab Two <game@yourdomain.com>` |
 
 - Set `DATABASE_URL` and the Stripe key together. With only the database, players run out and have nothing to buy.
-- **Stripe webhook:** Developers, Webhooks, add `https://grab-two-fight.vercel.app/api/stripe` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` and `charge.dispute.created`. Purchases still arrive without it when the buyer comes back to the game. Refunds need it.
+- **Stripe webhook:** Developers, Webhooks, add `https://grabtwoandfight.com/api/stripe` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` and `charge.dispute.created`. Purchases still arrive without it when the buyer comes back to the game. Refunds need it.
 - **Without the two email settings,** the shop hides "Move battles I bought to this device".
 - **Tables:** already made in both branches. `db/schema.sql` makes them again somewhere new.
 

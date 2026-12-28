@@ -5,7 +5,7 @@ Bundle ID: `com.rlichtenstein.grabtwo`. Copy each ID exactly; an ID can't be cha
 ## Before sending it to Apple
 
 - [x] A real contact address in `public/support.html`.
-- [ ] Merge this branch, so the privacy and help pages are live.
+- [x] The privacy and help pages are live.
 - [ ] Turn on the paywall: everything in `../PAYWALL.md`. Until then the app is free too, and Apple's reviewer won't see the shop.
 - [ ] Buy a pack in TestFlight, on a real iPhone. The test copy (`.dev`) can't sell packs, because they belong to the real bundle ID.
 
@@ -35,8 +35,8 @@ What a battle costs, from the site's own AI Gateway usage 12 to 26 December 2026
 | Name | Grab Two and Fight! |
 | Subtitle | Silly battles, judged by AI |
 | Category | Games: Family, Word |
-| Privacy policy | https://grab-two-fight.vercel.app/privacy.html |
-| Support | https://grab-two-fight.vercel.app/support.html |
+| Privacy policy | https://grabtwoandfight.com/privacy.html |
+| Support | https://grabtwoandfight.com/support.html |
 
 **Description**
 
