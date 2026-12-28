@@ -380,8 +380,7 @@ app.addEventListener('pointerdown',e=>{if(e.target.closest('[data-a=add],[data-a
 app.addEventListener('mousedown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]'))e.preventDefault()});
 app.addEventListener('input',e=>{const t=e.target;
   if(t.id==='atk')typed(t);else if(t.id==='nc'){$('#jn').hidden=t.value.trim().length<4}else if(t.id==='na'||t.id==='nb'){set[t.id[1]]=t.value;store.set('set',set)}
-  else if(t.type==='range'){if(t.id[1]==='d'&&+t.value<1)t.value=1; // same track as Creative so equal scores line up, but Deadly is never 0
-    $('#o'+t.id.slice(1)).textContent=t.value}});
+  else if(t.type==='range')$('#o'+t.id.slice(1)).textContent=t.value});
 
 // the browser's own voice and dictation, where it has them
 const oops=e=>{note={gone:'There is no room with that code. Check it and try again.',full:'Two people are already in that room.',offline:'No connection. Try again in a moment.'}[e?.code]||'That didn’t work. Try again.';shown='title';draw()};
