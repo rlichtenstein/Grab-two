@@ -16,6 +16,7 @@ In Vercel: the project, Settings, Environment Variables. Use the test values for
 
 - Set `DATABASE_URL` and the Stripe key together. With only the database, players run out and have nothing to buy.
 - **Stripe webhook:** Developers, Webhooks, add `https://grabtwoandfight.com/api/stripe` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` and `charge.dispute.created`. Purchases still arrive without it when the buyer comes back to the game. Refunds need it.
+- **Sales tax:** Stripe is the seller on the website (Managed Payments), so it adds, files and pays the tax. Switch it on at https://dashboard.stripe.com/settings/managed-payments, in the sandbox for Preview and in the live account for Production. Without it, checkout fails. Apple does the same for the app.
 - **Without the two email settings,** the shop hides "Move battles I bought to this device".
 - **Tables:** already made in both branches. `db/schema.sql` makes them again somewhere new.
 
@@ -25,7 +26,7 @@ In Vercel: the project, Settings, Environment Variables. Use the test values for
 - [x] A real contact address in `public/support.html`.
 - [ ] One purchase and one refund on a Preview with Stripe's test card, 4242 4242 4242 4242.
 - [ ] Enough AI Gateway credit, with automatic top-up. A battle costs about 4.3 cents.
-- [ ] Decide about sales tax. Nothing is collected now.
+- [ ] Managed Payments switched on in the live Stripe account, so sales tax is handled.
 
 ## How it works
 

@@ -27,7 +27,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (u.host === 'api.stripe.com') {
     if (o.method !== 'POST') { const s = fake.sessions[u.pathname.split('/').pop()]; return s ? reply(s) : reply({ error: { type: 'invalid_request_error', message: 'No such checkout session' } }, 404) }
     const f = new URLSearchParams(o.body), id = 'cs_test_' + randomBytes(12).toString('hex');
-    fake.sessions[id] = { id, object: 'checkout.session', livemode: false, payment_status: 'unpaid', client_reference_id: f.get('client_reference_id'), amount_total: +f.get('line_items[0][price_data][unit_amount]'), currency: 'usd',
+    fake.sessions[id] = { id, object: 'checkout.session', livemode: false, payment_status: 'unpaid', client_reference_id: f.get('client_reference_id'), amount_total: +f.get('line_items[0][price_data][unit_amount]'), currency: 'usd', sent: Object.fromEntries(f),
       metadata: { app: f.get('metadata[app]'), battles: f.get('metadata[battles]') }, success_url: f.get('success_url'), cancel_url: f.get('cancel_url'), url: `http://localhost:${PORT}/fake-stripe?id=${id}` };
     return reply(fake.sessions[id]);
   }

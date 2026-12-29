@@ -64,6 +64,14 @@ test('a pack is added once, and a refund takes it back', async () => {
   assert.equal(await d.left(), 4);
 });
 
+test('Stripe is asked to be the seller, with nothing it refuses in that mode', async () => {
+  const d = device(), { url } = await d.shop('buy', { pack: 25 }), { sent } = fake.sessions[new URL(url).searchParams.get('id')];
+  assert.equal(sent['managed_payments[enabled]'], 'true');
+  assert.equal(sent['line_items[0][price_data][product_data][tax_code]'], 'txcd_10201003');
+  assert.equal(sent['line_items[0][price_data][tax_behavior]'], 'exclusive');
+  for (const k of Object.keys(sent)) assert.doesNotMatch(k, /^(custom_text|automatic_tax|adaptive_pricing|payment_method|excluded_payment|invoice_creation|shipping|tax_id)/);
+});
+
 test('coming back from Stripe works even if its report never arrives', async () => {
   const d = device(), { url } = await d.shop('buy', { pack: 100, room: 'BCDF' }), id = new URL(url).searchParams.get('id');
   assert.match(fake.sessions[id].success_url, /\/\?room=BCDF&paid=/);
