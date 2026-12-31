@@ -73,12 +73,14 @@ setInterval(()=>{
    Each round the AI judges uses up one battle; players can always score rounds themselves for nothing. The server keeps the count (lib/purse.js), and says on:0 while there is no paywall.
    In the iPhone app Apple sells the packs. It also wants a clear yes before anything is sent to an AI. */
 let panel='',after=null; // 'ask', 'shop' or 'back' covers the current screen
-const shop={on:0,left:0,packs:null,busy:false,note:'',mail:false};
+const shop={on:0,left:0,packs:null,busy:false,note:'',mail:false,added:0};
 // this device's battles belong to whoever knows this secret, so it is made here and never shown
 const WALLET=APP?.wallet||store.get('wallet')||(()=>{const w='web-'+btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/[+/=]/g,c=>({'+':'-','/':'_'})[c]||'');store.set('wallet',w);return w})();
 const aiSaid=()=>APP?store.get('ai'):1,aiReady=()=>aiSaid()===1&&(!shop.on||shop.left>0);
 const battles=n=>`${n} judged battle${n===1?'':'s'}`;
-const shopChanged=c=>{const was=shop.on;Object.assign(shop,c);if(panel==='shop'||panel==='back'||was!==shop.on&&!G&&!O&&!splash&&!document.activeElement?.matches('input'))draw();else{const e=$('#left');if(e)e.textContent=battles(shop.left)+' left'}};
+// a finished purchase closes the shop: to the title, or to the fight that was waiting for the judge
+const bought=n=>{if(panel==='shop'){shop.added=n;A.shut()}else{const e=$('#left');if(e)e.textContent=battles(shop.left)+' left'}};
+const shopChanged=c=>{const was=shop.on,paid=APP&&shop.busy&&c.note===''&&c.left>shop.left;Object.assign(shop,c);if(paid)return bought(shop.packs.find(x=>x.id===shop.want).battles);if(panel==='shop'||panel==='back'||was!==shop.on&&!G&&!O&&!splash&&!document.activeElement?.matches('input'))draw();else{const e=$('#left');if(e)e.textContent=battles(shop.left)+' left'}};
 const count=()=>post('shop',{a:'open'}).then(j=>shopChanged(APP?{on:j.on,left:j.left||0}:j)).catch(()=>{});
 const openShop=()=>{shop.note='';panel='shop';if(APP)APP.post('packs');count();draw()};
 const SHOPERR={offline:'No connection. Try again in a moment.',limit:'Too many tries for now. Wait a little and try again.',email:'That doesn’t look like an email address.',code:'That code isn’t right, or it has run out. Check it, or ask for a new one.',mail:'The email couldn’t be sent. Try again in a moment.'};
@@ -214,7 +216,7 @@ const hero=(fit='slice')=>{
   ${at(ROOMS.kitchen.it[0][1],246,60,1.55,64)}</svg>`};
 // The way in. Phones allow no sound before a tap, so this tap is what lets the music play on the page after it.
 let splash=true;
-const appBar=()=>APP&&aiSaid()===0||shop.on?`<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 16px">${aiSaid()===0?'<b>You score the rounds</b><button class="quiet" data-a="ask">Use the AI judge</button>':`<b id="left">${battles(shop.left)} left</b><button class="quiet" data-a="shop">Get more</button>`}</div>`:'';
+const appBar=()=>APP&&aiSaid()===0||shop.on?`${shop.added?`<p role="status" style="text-align:center"><b>${shop.added} battles added. Thank you!</b></p>`:''}<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 16px">${aiSaid()===0?'<b>You score the rounds</b><button class="quiet" data-a="ask">Use the AI judge</button>':`<b id="left">${battles(shop.left)} left</b><button class="quiet" data-a="shop">Get more</button>`}</div>`:'';
 const appLinks=()=>APP?`<div style="text-align:center"><button class="quiet" data-a="ask">About the AI judge</button><button class="quiet" data-a="page" data-p="privacy">Privacy</button><button class="quiet" data-a="page" data-p="support">Help</button></div>`:'';
 const askPanel=net=>`<div class="stack" style="padding-top:22px"><div class="mid stack"><div style="display:flex">${fighter(0,'ready')}${fighter(1,'ready')}</div><h2>Can an AI judge read your attacks?</h2></div>
   <div class="card stack"><p>It scores each attack and writes what happens in the battle.</p><p><b>What gets sent:</b> what you write, plus the items, spells and room. Not the name you typed.</p><p><b>Who gets it:</b> Claude, made by Anthropic. If Claude is busy, Meta or Mistral. Google’s AI paints the picture.</p><p>Don’t put anything private in an attack.</p></div>
@@ -316,7 +318,7 @@ let shot={};
 const snap=()=>{const r=G.r,l=G.log[r];if(shot.l!==l)shot={l,p:comicPng(l,r+1,G.names).then(b=>shot.l===l&&(shot.f=new File([b],`grab-two-and-fight-round-${r+1}.png`,{type:'image/png'})))};return shot.p};
 let shown='';
 function draw(){
-  const ph=panel||(G?G.phase:O?'lobby':splash?'splash':'title');if(ph!=='splash')splash=false;
+  const ph=panel||(G?G.phase:O?'lobby':splash?'splash':'title');if(ph!=='splash')splash=false;if(ph!=='title')shop.added=0;
   document.body.style.setProperty('--bg',G&&ph!=='final'?ROOMS[now().room].bg:'#ffcf33');
   app.innerHTML=V[ph]();
   const k=ph+(G?G.r+'-'+G.s:'');if(k!==shown){scrollTo(0,0);shown=k;note=''}
@@ -338,7 +340,7 @@ const A={
   set(b){const{k,v}=b.dataset;set[k]=k==='mode'?v:+v;store.set('set',set);draw();$(`[data-k="${k}"][data-v="${v}"]`)?.focus()},
   new(){gate(newGame)},
   ask(){after=null;panel='ask';draw()},shop:openShop,page(b){APP?APP.post('page',b.dataset.p):open('/'+b.dataset.p+'.html')},
-  buy(b){if(APP)return APP.post('buy',b.dataset.id);
+  buy(b){if(APP){shop.want=b.dataset.id;return APP.post('buy',shop.want)}
     shopTry(async()=>{const j=await post('shop',{a:'buy',pack:b.dataset.id,room:O?.code});save();location.href=j.url;await new Promise(r=>setTimeout(r,8000))})},
   back(){shop.note='';shop.sent=false;panel='back';draw();$('#em').focus()},
   code(){const email=shop.email=$('#em').value.trim();shopTry(async()=>{await post('shop',{a:'code',email});shopChanged({sent:true,note:'If battles were bought with that email, a code is on its way. It can take a minute.'})})},
@@ -400,7 +402,7 @@ count();
     if(!code&&old?.phase==='stuck')G=old; // straight back to the round that was waiting for the judge
     panel='shop';
     if(id)shopTry(async()=>{for(let i=0;;i++){const j=await post('shop',{a:'paid',id});
-      if(j.added||i>4)return shopChanged({left:j.left,note:j.added?`${j.added} battles added. Thank you!`:'Your payment is still going through. The battles arrive as soon as it does.'});await new Promise(r=>setTimeout(r,1500))}},'We couldn’t check your payment just now. If you paid, the battles will still arrive.')}}
+      if(j.added){shopChanged({left:j.left});return bought(j.added)}if(i>4)return shopChanged({left:j.left,note:'Your payment is still going through. The battles arrive as soon as it does.'});await new Promise(r=>setTimeout(r,1500))}},'We couldn’t check your payment just now. If you paid, the battles will still arrive.')}}
 addEventListener('pageshow',e=>{if(e.persisted){shopChanged({busy:false});count()}}); // the Back button from the payment page
 // pick up a two-phone game after a reload
 {const n=store.get('net'),c=new URLSearchParams(location.search).get('room');

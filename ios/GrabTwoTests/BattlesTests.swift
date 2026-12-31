@@ -143,8 +143,7 @@ final class BattlesTests: XCTestCase {
         try await tap("[data-a=shop]")
         try await shows("25 battles for $1.99")
         try await tap("[data-a=buy]")
-        try await shows("25 judged battles left")
-        try await tap(".quiet[data-a=shut]") // goes straight back to the judge
+        // the shop closes by itself and the judge gets the waiting attacks
         try await shows("squashes")
         // saying no to the AI: everything still works, and nothing is sent
         _ = try await js("(sent.length = 0, localStorage.setItem('grab-two-1ai', '0'))")
@@ -162,5 +161,57 @@ final class BattlesTests: XCTestCase {
         try await shows("24 judged battles left")
         try await clean()
         Battles.erase("wallet")
+    }
+
+    /// A finished purchase closes the shop: to the title, or to the fight that ran out. No server needed.
+    func testShopCloses() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = try XCTUnwrap(scene.windows.first { $0.rootViewController is GameViewController })
+        let game = GameViewController()
+        window.rootViewController = game
+        window.layoutIfNeeded()
+        let web = game.webView!
+        func js(_ s: String) async throws -> String { "\(try await web.callAsyncJavaScript("return String(\(s))", contentWorld: .page) ?? "nil")" }
+        func shows(_ text: String) async throws {
+            try await wait("screen shows: \(text)") { (try? await js("document.getElementById('app').textContent.includes(\"\(text)\")")) == "true" }
+        }
+        func tap(_ s: String) async throws {
+            try await wait("button \(s)") { (try? await js("!!document.querySelector('\(s)')")) == "true" }
+            _ = try await js("document.querySelector('\(s)').click()")
+        }
+        func open(_ left: Int) async throws {
+            var stock = left
+            game.battles.redeem = { _, _ in stock += 25; return stock }
+            web.configuration.userContentController.addUserScript(WKUserScript(source: """
+                window.fetch = async (u, o) => { const a = o && o.body ? JSON.parse(o.body) : {};
+                  if (a.a === 'open') return new Response('{"on":1,"left":\(left)}');
+                  return new Response('{"error":"bad"}', { status: 500 }) };
+                for (const k of ['game', 'net']) localStorage.removeItem('grab-two-1' + k);
+                localStorage.setItem('grab-two-1ai', '1');
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            _ = try await js("(window.old = 1)")
+            web.reload()
+            try await wait("a fresh page") { (try? await js("typeof window.old + document.querySelectorAll('.splash').length")) == "undefined1" }
+            try await tap("[data-a=enter]")
+        }
+        try await open(4)
+        try await tap("[data-a=shop]")
+        try await tap("[data-a=buy]")
+        try await shows("25 battles added. Thank you!")
+        try await shows("29 judged battles left")
+        try await shows("Who are you fighting?")
+
+        try await open(0)
+        try await tap("[data-k=mode][data-v=cpu]")
+        try await tap("[data-a=new]")
+        try await tap("[data-a=go]")
+        try await tap(".item"); try await tap(".item:nth-child(2)"); try await tap("#lock")
+        try await tap("[data-a=go]")
+        try await tap(".bar [data-a=end]")
+        try await shows("out of judged battles")
+        try await tap("[data-a=shop]")
+        try await tap("[data-a=buy]")
+        try await shows("The judge didn’t answer") // asked again by itself; there is no judge in this test
+        for k in ["game", "ai"] { _ = try await js("localStorage.removeItem('grab-two-1\(k)')") }
     }
 }

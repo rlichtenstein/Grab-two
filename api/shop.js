@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     if (!on()) return res.json({ on: 0 });
     const w = wallet(req) || no('bad');
 
-    if (b.a === 'open') return res.json({ on: 1, left: (await look(req, w)).left, mail: mailing(), packs: selling() ? Object.entries(PACKS).reverse().map(([n, c]) => ({ id: n, battles: +n, price: price(c) })) : [] });
+    if (b.a === 'open') return res.json({ on: 1, left: (await look(req, w)).left, mail: mailing(), packs: selling() ? Object.entries(PACKS).map(([n, c]) => ({ id: n, battles: +n, price: price(c) })) : [] });
 
     await allow(req, 'shop', 40, 3000);
     if (b.a === 'buy') {
