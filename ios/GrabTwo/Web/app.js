@@ -70,6 +70,7 @@ function stepDone(k,p){
    The server reads it again before it uses it, so skipping this gets nobody anywhere. */
 async function checkAttack(p){
   const mine=run,t=G.texts[p].trim(),late=G.left<=0,here=()=>mine===run&&G?.phase==='checking';
+  $('#atk')?.blur(); // or iOS can leave its keyboard bar behind
   G.phase='checking';draw();
   let ok=!t||!rude(t);
   if(ok&&t&&(G.net||aiReady()))try{ok=!!(await post('safe',{a:'check',text:t})).ok}
@@ -300,7 +301,7 @@ pick(){const{p}=step(),pl=now(),pk=G.picks[p];return `<div style="${me(p)}">${cl
   ${G.bag[p].length?`<p style="margin-top:14px"><b>Already in your bag:</b> ${list(G.bag[p])}.</p>`:''}
   <div class="foot"><button class="go" id="lock" data-a="end" ${pk.length<2?'disabled':''}>${pk.length<2?'Pick '+(2-pk.length)+(pk.length?' more':''):'Take these two'}</button></div></div>`},
 attack(){const{p}=step(),bag=[...G.picks[p],...G.bag[p].filter(i=>!G.picks[p].includes(i)).reverse()];return `<div class="stack" style="gap:8px;${me(p)}">${clock(`${G.duo?esc(G.names[p])+': describe':'Describe'} your attack`,'<button class="go" data-a="end">Attack!</button>')}
-  ${G.warned?'<p class="card" role="alert" style="padding:10px 14px"><b>That attack can’t go in.</b> Keep it silly, not nasty: no swearing, nothing sexual, hateful or cruel to real people, no gore, and no phone numbers or addresses. Change it and attack again. If time runs out, it won’t count.</p>':''}
+  ${G.warned?'<p class="card" role="alert" style="padding:10px 14px"><b>That attack can’t go in.</b> Silly is fine. Swearing, sexual, hateful, cruel or gory isn’t, and no phone numbers or addresses. Change it in time, or it won’t count.</p>':''}
   <textarea id="atk" maxlength="600" aria-label="Your attack" placeholder="I use the ${IT[bag[0]].n} to…">${esc(G.texts[p])}</textarea>
   ${mic?`<button class="chip" id="mic" data-a="mic" style="padding-left:11px;justify-self:start">${micOn?'Stop listening':'Say it out loud instead'}</button>`:''}
   <p style="font-size:15px"><b>Use both new items, or you get 0 for creativity.</b> Tap to drop a name in.${bag.length>4?' Swipe for more.':''}${APP?' Or tap the microphone on the keyboard and say it.':''}</p>
