@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#ffcf33">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Rubik:wght@400;500;700&display=swap">
-<link rel="modulepreload" href="/rooms.js"><link rel="modulepreload" href="/music.js"><link rel="modulepreload" href="/draw.js"><link rel="modulepreload" href="/comic.js">
+<link rel="modulepreload" href="/rooms.js"><link rel="modulepreload" href="/music.js"><link rel="modulepreload" href="/draw.js"><link rel="modulepreload" href="/comic.js"><link rel="modulepreload" href="/safe.js">
 <style>
 /* One comic palette in both themes: the room sets the ground, ink outlines everything, coral v blue fighters */
 :root{color-scheme:light;--bg:#ffcf33;--ink:#1d1433;--a:#d9301f;--b:#2f6bff;--paper:#fffdf6}
@@ -49,6 +49,7 @@ legend{font-weight:700;padding:0;margin-bottom:8px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 .seg button{min-height:52px;border:3px solid var(--ink);border-radius:14px;background:var(--paper);font-weight:700;padding:6px;line-height:1.2}
 .seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.pickone{min-height:52px;border:3px solid var(--ink);border-radius:14px;background:var(--paper);font-weight:700;padding:8px 16px;text-align:left}.pickone[aria-pressed=true]{background:var(--ink);color:#fff}
 .seg small{display:block;font-weight:400;font-size:13px}
 .names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .names label{font-weight:700}

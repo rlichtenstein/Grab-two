@@ -9,12 +9,13 @@
 </head>
 <body><main>
 <h1>Privacy: Grab Two and Fight!</h1>
-<p>This covers the iPhone app and the website. Last changed 26 December 2026.</p>
+<p>This covers the iPhone app and the website. Last changed 1 January 2027.</p>
 <h2>The short version</h2>
-<p>There are no ads and no tracking, and you don’t need an account. What you write in an attack goes to AI services so they can judge it and paint it. Don’t put anything private in an attack.</p>
+<p>There are no ads and no tracking, and you don’t need an account. What you write in an attack goes to AI services so they can check it, judge it and paint it. Don’t put anything private in an attack.</p>
 <h2>What is sent, and to whom</h2>
 <ul>
 <li><b>The AI judge and the computer opponent.</b> The text of your attacks, with the items, spells and room, goes through our server at Vercel to Claude, made by Anthropic. If Claude doesn’t answer, it goes to Meta or Mistral models instead.</li>
+<li><b>The check.</b> Before anyone else sees an attack, the same AI services read it to make sure it is fine for a family game.</li>
 <li><b>The painted picture.</b> The attacks and the judge’s description of the battle go to Google’s image AI.</li>
 <li>The name you type in the game is not sent to any of them.</li>
 </ul>
@@ -24,7 +25,9 @@
 <h2>What is kept</h2>
 <ul>
 <li><b>On your device:</b> your settings, the game in progress, and a random secret number that your battles belong to.</li>
-<li><b>In our database</b>, at Neon: how many battles belong to that number (we store only a scrambled form of it), when they were used, and which packs were bought. Nothing about what you wrote or who you played.</li>
+<li><b>In our database</b>, at Neon: how many battles belong to that number (we store only a scrambled form of it), when they were used, and which packs were bought. Nothing about what you wrote or who you played, unless a round is reported or a player is blocked.</li>
+<li><b>If you report a round:</b> what both players wrote, the names, the story, the picture, your note, and the scrambled numbers of the devices. We use it only to look into the report, and delete it after about 90 days.</li>
+<li><b>If you block a player:</b> the scrambled numbers of both devices, until you unblock them. If we stop a device after a report, we keep its scrambled number.
 <li><b>On our server:</b> what is needed to paint a picture, and the picture, for about a day at most. To stop misuse we count requests per internet address, using a scrambled form of the address, for a day at most. Our host, Vercel, also keeps short-lived technical logs.</li>
 </ul>
 <h2>Purchases</h2>

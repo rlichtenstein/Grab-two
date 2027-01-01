@@ -43,6 +43,6 @@ swap(r'width=device-width,initial-scale=1', 'width=device-width,initial-scale=1,
 assert 'https://' not in page, 'the page must not load anything from the network'
 
 (web / 'index.html').write_text(page)
-for name in ['app.js', 'rooms.js', 'music.js', 'draw.js', 'comic.js', 'icon.svg']:
+for name in ['app.js', 'rooms.js', 'music.js', 'draw.js', 'comic.js', 'safe.js', 'icon.svg']:
     (web / name).write_text((public / name).read_text())
 print('synced')

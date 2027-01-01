@@ -16,6 +16,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (u.host === 'ai-gateway.vercel.sh') {
     const q = JSON.parse(o.body), say = t => reply({ choices: [{ message: { content: JSON.stringify(t) } }] });
     if (q.modalities) { fake.painted++; return reply({ choices: [{ message: { images: [{ image_url: { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' } }] } }] }) }
+    if (q.messages[0].content.startsWith('You keep')) return say({ bad: q.messages[0].content.includes('NASTY') ? [{ n: 1, why: 'bullying' }] : [] });
     if (q.messages[0].content.startsWith('You are playing')) return say({ items: [1, 2], attack: 'I throw both of them at you!' });
     await new Promise(r => setTimeout(r, 200));
     if (fake.judgeDown) return reply({}, 500);

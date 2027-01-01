@@ -31,6 +31,25 @@ create index if not exists uses_held on uses (wallet) where not spent;
 -- Six-digit codes for getting battles back on another device.
 create table if not exists codes (email text primary key, hash text not null, tries int not null default 0, sent timestamptz not null default now());
 
+-- What players reported. Kept for 90 days at most (api/safe.js clears them). wallet is who reported, about the other player in a two-device game.
+create table if not exists reports (
+  id bigint generated always as identity primary key,
+  wallet text not null, about text,
+  why text not null, what jsonb not null, picture text,
+  at timestamptz not null default now(),
+  done text -- what was done about it
+);
+-- Players who never want to meet again. It works both ways.
+create table if not exists blocks (
+  id bigint generated always as identity primary key,
+  wallet text not null, other text not null,
+  at timestamptz not null default now(),
+  unique (wallet, other)
+);
+create index if not exists blocks_other on blocks (other);
+-- Devices shut out of the judge and of rooms after a report.
+create table if not exists stops (wallet text primary key, why text, at timestamptz not null default now());
+
 -- Opens a wallet if it is new, hands back battles held by a judge that never finished, and says what is in it.
 create or replace function gt_open(w text, k text, gift int) returns table (free int, paid int) language plpgsql as $$
 #variable_conflict use_column

@@ -2,6 +2,7 @@ import{ROOMS,IT,SPELLS,FOES}from'./rooms.js';
 import{music}from'./music.js';
 import{ATT,shapes,pic,at,scene,body}from'./draw.js';
 import{comicSvg,comicPng}from'./comic.js';
+import{rude}from'./safe.js';
 
 // In the iPhone app this is the bridge to the native side (ios/GrabTwo/GameViewController.swift). On the web it does not exist and nothing below that asks for it shows.
 const APP=window.GrabTwoApp,SITE=APP?.site||location.origin;
@@ -53,14 +54,35 @@ function startRound(){
   cpuJob=null;if(cpu())cpuGo();
   draw();
 }
-function go(at=Date.now()){const st=step();G.phase=st.k;G.deadline=at+(st.k==='pick'?30:G.secs)*1000;G.left=G.deadline-Date.now();draw();if(st.k==='attack')$('#atk')?.focus()}
+function go(at=Date.now()){const st=step();G.phase=st.k;G.deadline=at+(st.k==='pick'?30:G.secs)*1000;G.left=G.deadline-Date.now();G.warned=0;draw();if(st.k==='attack')$('#atk')?.focus()}
 function endStep(){
   const{k,p}=step();
   if(k==='pick'){const pk=G.picks[p];for(const i of shuf(now().items))if(pk.length<2&&!pk.includes(i))pk.push(i);G.bag[p].push(...pk)}
-  else if(micOn)mic?.stop().catch(()=>{});
+  else{if(micOn)mic?.stop().catch(()=>{});return void checkAttack(p)}
+  stepDone(k,p);
+}
+function stepDone(k,p){
   if(G.net)return netStep(k,p);
   if(++G.s<G.steps.length){G.phase='gate';draw()}else judge();
 }
+/* ---------- keeping it friendly ----------
+   An attack is read before anyone else sees it: by the word list here, then by the server (lib/safe.js) if it is going to an AI or another device.
+   The server reads it again before it uses it, so skipping this gets nobody anywhere. */
+async function checkAttack(p){
+  const mine=run,t=G.texts[p].trim(),late=G.left<=0,here=()=>mine===run&&G?.phase==='checking';
+  G.phase='checking';draw();
+  let ok=!t||!rude(t);
+  if(ok&&t&&(G.net||aiReady()))try{ok=!!(await post('safe',{a:'check',text:t})).ok}
+    catch{if(!here())return;if(G.net){G.phase='unread';return draw()}} // on one device the judge's own check comes next
+  if(!here())return;
+  if(!ok&&!(late&&G.warned)){G.warned=1;G.phase='attack';G.left=30000;G.deadline=Date.now()+G.left;draw();return $('#atk')?.focus()}
+  if(!ok)G.texts[p]=''; // the clock ran out on it a second time
+  stepDone('attack',p)}
+const nameFine=()=>{if(![set.a,set.mode==='duo'?set.b:''].some(rude))return true;note='That name can’t go in. Pick another one.';shown='title';draw();scrollTo(0,0)};
+let rep=null,foe=null; // what is being reported, and who is being blocked. Both keep their own copy, in case the game closes meanwhile
+const WHY=[['story','The story'],['picture','The picture'],['attack','What a player wrote'],['name','A player’s name'],['other','Something else']];
+const reportBtn=r=>`<button class="quiet" data-a="report" data-r="${r}">Report</button>`;
+const blockBtn=()=>G?.net&&O?`<button class="quiet" data-a="block">Block ${esc(them())}</button>`:'';
 setInterval(()=>{
   if(G?.phase==='count'){const n=Math.ceil((G.at-srv())/1000),c=$('#num');if(n<=0)go(G.at-O.off);else if(c&&c.textContent!==String(n))c.textContent=n;return}
   if(!G||(G.phase!=='pick'&&G.phase!=='attack'))return;
@@ -195,7 +217,7 @@ const status=()=>O.lost>2?'Lost the connection. Trying again.':!G?'Waiting for t
 function refresh(){const e=$('#net');if(e){const t=status();if(e.textContent!==t)e.textContent=t}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&O)sync()});
 
-let note='';
+let note='',blockedNote='';
 /* ---------- screens ---------- */
 const me=p=>`--me:var(--${'ab'[p]})`;
 const clock=(t,btn='')=>`<div class="bar ${btn&&'act'}"><b>${t}</b><span class="clock" role="timer">${Math.ceil(G.left/1000)}</span>${btn}<div class="track"><i style="width:100%"></i></div></div>`;
@@ -219,9 +241,21 @@ let splash=true;
 const appBar=()=>APP&&aiSaid()===0||shop.on?`${shop.added?`<p role="status" style="text-align:center"><b>${shop.added} battles added. Thank you!</b></p>`:''}<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 16px">${aiSaid()===0?'<b>You score the rounds</b><button class="quiet" data-a="ask">Use the AI judge</button>':`<b id="left">${battles(shop.left)} left</b><button class="quiet" data-a="shop">Get more</button>`}</div>`:'';
 const appLinks=()=>APP?`<div style="text-align:center"><button class="quiet" data-a="ask">About the AI judge</button><button class="quiet" data-a="page" data-p="privacy">Privacy</button><button class="quiet" data-a="page" data-p="support">Help</button></div>`:'';
 const askPanel=net=>`<div class="stack" style="padding-top:22px"><div class="mid stack"><div style="display:flex">${fighter(0,'ready')}${fighter(1,'ready')}</div><h2>Can an AI judge read your attacks?</h2></div>
-  <div class="card stack"><p>It scores each attack and writes what happens in the battle.</p><p><b>What gets sent:</b> what you write, plus the items, spells and room. Not the name you typed.</p><p><b>Who gets it:</b> Claude, made by Anthropic. If Claude is busy, Meta or Mistral. Google’s AI paints the picture.</p><p>Don’t put anything private in an attack.</p></div>
+  <div class="card stack"><p>It checks that each attack is fine for a family game, scores it, and writes what happens in the battle.</p><p><b>What gets sent:</b> what you write, plus the items, spells and room. Not the name you typed.</p><p><b>Who gets it:</b> Claude, made by Anthropic. If Claude is busy, Meta or Mistral. Google’s AI paints the picture.</p><p>Don’t put anything private in an attack.</p></div>
   <button class="go" data-a="aiyes">Yes, use the AI judge</button>${net?'<p style="text-align:center">Fights between two devices need the AI judge.</p><button class="quiet" data-a="shut">Go back</button>':'<button class="quiet" data-a="aino">No, we’ll score it ourselves</button>'}<button class="quiet" data-a="page" data-p="privacy">Read the privacy page</button></div>`;
 const V={
+checking(){return `<div class="stack mid" style="padding-top:14vh">${fighter(step().p,'ready','fight wob')}<h2>Checking your attack</h2></div>`},
+unread(){return `<div class="stack mid" style="padding-top:10vh">${fighter(O.slot,'shock')}<h2>We couldn’t check your attack</h2><p>Every attack is checked before the other player sees it. Yours is safe here. Try again in a moment.</p>
+  <button class="go" data-a="recheck">Try again</button><button class="quiet" data-a="quit">Leave the game</button></div>`},
+report(){const x=rep;return x.sent?`<div class="stack" style="padding-top:22px"><div class="mid stack">${fighter(1,'win')}<h2>Thank you. Your report is in.</h2></div><p class="card" role="status"><b>Report number ${esc(x.sent)}.</b> We read every report, and we can stop players who break the rules.</p>
+  ${x.net?`<button class="go" data-a="block" style="background:var(--a)">Block ${esc(x.them)} too</button>`:''}<button class="go" data-a="shut">Done</button></div>`:`<div class="stack" style="padding-top:22px"><h2>Report round ${x.r+1}</h2>
+  <fieldset><legend>What was wrong?</legend><div class="stack" style="gap:8px">${WHY.map(([k,t])=>`<button type="button" class="pickone" data-a="why" data-k="${k}" aria-pressed="${x.why===k}">${t}</button>`).join('')}</div></fieldset>
+  <label for="rn"><b>Anything to add? You don’t have to.</b><textarea id="rn" maxlength="500" style="margin-top:6px">${esc(x.note)}</textarea></label>
+  <p>This sends us what was written in this round, the names, the story and the picture.</p>${x.err?`<p class="card" role="alert"><b>${esc(x.err)}</b></p>`:''}
+  <button class="go" data-a="sendreport" ${x.why&&!x.busy?'':'disabled'}>${x.busy?'Sending':'Send the report'}</button><button class="quiet" data-a="shut">Go back</button></div>`},
+block(){return `<div class="stack" style="padding-top:22px"><div class="mid stack">${fighter(1-foe.slot,'shock')}<h2>Block ${esc(foe.name)}?</h2></div><p class="card">The game ends now. You two can’t join each other’s rooms any more. You can undo this on the title screen.</p>${foe.err?`<p class="card" role="alert"><b>${esc(foe.err)}</b></p>`:''}
+  <button class="go" data-a="blockyes" style="background:var(--a)" ${foe.busy?'disabled':''}>Block ${esc(foe.name)}</button><button class="quiet" data-a="shut">Go back</button></div>`},
+blocked(){const a=store.get('blocked')||[];return `<div class="stack" style="padding-top:22px"><h2>Blocked players</h2>${a.map(x=>`<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 16px"><b>${esc(x.name)}</b><button class="quiet" data-a="unblock" data-id="${esc(x.id)}">Unblock</button></div>`).join('')||'<p>Nobody is blocked.</p>'}${blockedNote?`<p class="card" role="alert"><b>${esc(blockedNote)}</b></p>`:''}<button class="go" data-a="shut">Done</button></div>`},
 ask(){return askPanel()},asknet(){return askPanel(1)},
 shop(){const p=shop.packs||[];return `<div class="stack" style="padding-top:22px"><div class="mid stack"><div style="display:flex">${fighter(0,'win')}${fighter(1,'win')}</div><h2>${shop.left?battles(shop.left)+' left':'You’re out of judged battles'}</h2></div>
   ${shop.note?`<p class="card" role="status"><b>${esc(shop.note)}</b></p>`:''}${shop.note&&shop.left&&G?'<button class="go" data-a="shut" style="background:var(--b)">Back to the fight</button>':''}
@@ -245,7 +279,7 @@ title(){const old=store.get('game'),net=set.mode==='net',code=new URLSearchParam
   <div class="names"><label for="na">${set.mode==='duo'?'Player 1':'Your name'}<input id="na" maxlength="14" autocomplete="off" value="${esc(set.a)}" placeholder="${set.mode==='cpu'?'Red':'Player 1'}"></label>${set.mode==='duo'?`<label for="nb">Player 2<input id="nb" maxlength="14" autocomplete="off" value="${esc(set.b)}" placeholder="Player 2"></label>`:net?`<label for="nc">Got a room code?<input id="nc" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type it here" style="text-transform:uppercase"></label>`:''}</div>
   ${net?'<button class="go" id="jn" data-a="join" style="background:var(--b)" hidden>Join that room</button>':''}
   ${seg('rounds','How many rounds?',[[3,'3'],[5,'5'],[7,'7']])}${seg('secs','Time to describe your attack',[[60,'1 minute'],[120,'2 minutes','For slower typists']])}${seg('music','Music',[[1,'On'],[0,'Off']])}
-  <button class="go" data-a="${net?'host':'new'}">${net?'Challenge a friend':'Start the fight'}</button>${net?'<p style="text-align:center;margin-top:-6px">You get a link to send them. They tap it and join.</p>':''}${appLinks()}</div>`}`},
+  <button class="go" data-a="${net?'host':'new'}">${net?'Challenge a friend':'Start the fight'}</button>${net?'<p style="text-align:center;margin-top:-6px">You get a link to send them. They tap it and join.</p>':''}${appLinks()}${store.get('blocked')?.length?'<button class="quiet" data-a="blocked">Blocked players</button>':''}</div>`}`},
 lobby(){return `${hero()}${TAP}<div class="stack mid" style="margin-top:16px"><b>Your challenge is ready. Room code:</b><h1 style="letter-spacing:.12em;margin-right:-.12em">${O.code}</h1><p>Send your friend the link. Or have them open ${esc(new URL(SITE).host)} and type in the code.</p>
   <button class="go" data-a="share">${navigator.share?'Send the challenge':'Copy the link'}</button><p id="net" role="status"><b></b></p><button class="quiet" data-a="quit">Close the room</button></div>`},
 count(){const p=G.steps[G.s].k==='pick';return `<div class="stack mid" style="padding-top:12vh">${fighter(O.slot,'ready','fight wob')}<h2>${p?'The door is opening':'Get ready to attack'}</h2>
@@ -256,7 +290,7 @@ intro(){const p=now(),R=ROOMS[p.room],s=SPELLS[p.spell],f=G.steps[0].p;return `$
   ${G.r?score():''}<div><b>Round ${G.r+1} of ${G.rounds}</b><h2>${R.n}</h2><p style="margin-top:6px">${R.d}</p></div>
   <div class="spell pop"><b>${G.duo||G.net?'You both learn':'You learn'} a new spell</b><div class="big">${s.n}</div><p>${s.d}</p></div>
   ${G.net?`<button class="go" data-a="ready" ${mineR().in?'disabled':''}>${mineR().in?'You’re ready':'I’m ready'}</button><p id="net" role="status" style="font-weight:700">${esc(status())}</p>`:`<button class="go" data-a="go">${G.duo?esc(G.names[f])+' goes first: open the door':'Open the door'}</button>`}
-  <p>You get 30 seconds to grab two items. You have to use both.${G.r?' Everything from earlier rounds is still in your bag.':''}</p><div style="display:flex;justify-content:space-between">${tuneBtn()}<button class="quiet" data-a="quit">Leave the game</button></div></div>`},
+  <p>You get 30 seconds to grab two items. You have to use both.${G.r?' Everything from earlier rounds is still in your bag.':''}</p><div style="display:flex;justify-content:space-between">${tuneBtn()}<button class="quiet" data-a="quit">Leave the game</button></div>${G.net?`<div style="text-align:center">${blockBtn()}</div>`:''}</div>`},
 gate(){const st=step(),n=esc(G.names[st.p]);return `<div class="stack mid" style="padding-top:9vh">${fighter(st.p,'ready','fight wob')}
   ${st.pass?`<h2>Pass the phone to ${n}</h2>`:`<h2>${G.duo?n+', get':'Get'} ready to attack</h2>`}
   <p>${st.k==='pick'?`Same room, same items. ${n}, you have 30 seconds to grab two. What the other fighter took is a secret.`:`You have ${G.secs===60?'one minute':'two minutes'} to say exactly how you use your things. Be clever. Be terrible.`}</p>
@@ -266,6 +300,7 @@ pick(){const{p}=step(),pl=now(),pk=G.picks[p];return `<div style="${me(p)}">${cl
   ${G.bag[p].length?`<p style="margin-top:14px"><b>Already in your bag:</b> ${list(G.bag[p])}.</p>`:''}
   <div class="foot"><button class="go" id="lock" data-a="end" ${pk.length<2?'disabled':''}>${pk.length<2?'Pick '+(2-pk.length)+(pk.length?' more':''):'Take these two'}</button></div></div>`},
 attack(){const{p}=step(),bag=[...G.picks[p],...G.bag[p].filter(i=>!G.picks[p].includes(i)).reverse()];return `<div class="stack" style="gap:8px;${me(p)}">${clock(`${G.duo?esc(G.names[p])+': describe':'Describe'} your attack`,'<button class="go" data-a="end">Attack!</button>')}
+  ${G.warned?'<p class="card" role="alert" style="padding:10px 14px"><b>That attack can’t go in.</b> Keep it silly, not nasty: no swearing, nothing sexual, hateful or cruel to real people, no gore, and no phone numbers or addresses. Change it and attack again. If time runs out, it won’t count.</p>':''}
   <textarea id="atk" maxlength="600" aria-label="Your attack" placeholder="I use the ${IT[bag[0]].n} to…">${esc(G.texts[p])}</textarea>
   ${mic?`<button class="chip" id="mic" data-a="mic" style="padding-left:11px;justify-self:start">${micOn?'Stop listening':'Say it out loud instead'}</button>`:''}
   <p style="font-size:15px"><b>Use both new items, or you get 0 for creativity.</b> Tap to drop a name in.${bag.length>4?' Swipe for more.':''}${APP?' Or tap the microphone on the keyboard and say it.':''}</p>
@@ -277,7 +312,7 @@ stuck(){if(G.err==='broke'&&G.net&&O.slot)return `<div class="stack mid" style="
   <button class="go" data-a="hand">Score it ourselves</button><button class="quiet" data-a="quit">Leave the game</button></div>`;if(G.err==='broke')return `<div class="stack mid" style="padding-top:10vh"><div style="display:flex">${fighter(0,'shock')}${fighter(1,'shock')}</div><h2>You’re out of judged battles</h2>
   <p>Your attacks are safe. Get more battles for the AI judge, or score this round yourselves for free.</p>
   <button class="go" data-a="shop">Get more battles</button><button class="go" data-a="hand" style="background:var(--b)">Score it ourselves</button><button class="quiet" data-a="quit">Leave the game</button></div>`;return `<div class="stack mid" style="padding-top:10vh"><div style="display:flex">${fighter(0,'shock')}${fighter(1,'shock')}</div><h2>The judge didn’t answer</h2>
-  <p>${G.err==='ai_off'?'The AI judge isn’t switched on for this site yet, so you decide.':G.err==='limit'?'The judge has had too many fights for now. Wait a little, or score this round yourselves.':G.err==='offline'?'This phone lost its connection for a moment.':'Something went wrong on the way to the judge. Your attacks are safe.'}</p>
+  <p>${G.err==='unsafe'?'One of these attacks can’t go to the judge. You can score this round yourselves.':G.err==='stopped'?'This device can’t use the judge because of a report. Write to help@grabtwoandfight.com if that’s a mistake.':G.err==='ai_off'?'The AI judge isn’t switched on for this site yet, so you decide.':G.err==='limit'?'The judge has had too many fights for now. Wait a little, or score this round yourselves.':G.err==='offline'?'This phone lost its connection for a moment.':'Something went wrong on the way to the judge. Your attacks are safe.'}</p>
   <button class="go" data-a="judge">Ask the judge again</button><button class="quiet" data-a="hand">Score it ourselves</button><button class="quiet" data-a="quit">Leave the game</button></div>`},
 hand(){return `<div class="stack" style="padding-top:20px"><h2>You are the judge</h2><p>Didn’t use both new items? That’s a 0 for creativity.</p><div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3></header><div><p class="said">${said(G,p)}</p>${[['c','Creative'],['d','Deadly']].map(([k,t])=>`<label for="h${k}${p}"><b>${t}: <output id="o${k}${p}">5</output></b><input type="range" id="h${k}${p}" min="0" max="10" value="5"></label>`).join('')}</div></section>`).join('')}</div><button class="go" data-a="scored">Give the scores</button></div>`},
 result(){const l=G.log[G.r],w=l.win,last=G.r+1>=G.rounds;return `<div class="stack" style="padding-top:18px"><div class="mid stack" style="gap:12px"><h2>${w<0?'Dead even!':esc(G.names[w])+' wins'+' the round'}</h2><div class="art">${art(l,G.r)}</div>
@@ -286,14 +321,14 @@ result(){const l=G.log[G.r],w=l.win,last=G.r+1>=G.rounds;return `<div class="sta
   <div class="duel">${[0,1].map(p=>`<section class="side" style="${me(p)}"><header><h3>${esc(G.names[p])}</h3><b class="big" style="font-size:24px">${l.sc[p].c+l.sc[p].d}</b></header><div>
    <div class="chips">${l.picks[p].map(i=>`<span class="chip">${pic(IT[i].a)}${IT[i].n}</span>`).join('')}</div><p class="said">${said(l,p)}</p>
    ${[['Creative',l.sc[p].c],['Deadly',l.sc[p].d]].map(([t,n])=>`<div class="meter">${t}<span><i style="width:${n*10}%"></i></span>${n}</div>`).join('')}${l.sc[p].miss?.length?`<p style="font-weight:700">Zero for creativity: never used the ${l.sc[p].miss.filter(i=>IT[i]).map(i=>IT[i].n).join(' or the ')}.</p>`:''}${l.sc[p].why?`<p class="why">${esc(l.sc[p].why)}</p>`:''}</div></section>`).join('')}</div>
-  ${score()}<button class="go" data-a="next">${last?'See who won it all':'Next room'}</button><div style="text-align:center">${tuneBtn()}${APP?'<button class="quiet" data-a="page" data-p="support">Report a problem</button>':''}</div></div>`},
+  ${score()}<button class="go" data-a="next">${last?'See who won it all':'Next room'}</button><div style="text-align:center">${tuneBtn()}${reportBtn(G.r)}${blockBtn()}</div></div>`},
 final(){const d=G.wins[0]-G.wins[1]||G.pts[0]-G.pts[1],w=d>0?0:d<0?1:-1;
   const best=G.log.flatMap((l,r)=>[0,1].map(p=>({p,r,l,t:l.sc[p].c+l.sc[p].d}))).sort((a,b)=>b.t-a.t)[0];
   return `<div class="stack" style="padding-top:22px"><div class="mid stack" style="gap:6px"><div style="display:flex">${[0,1].map(p=>fighter(p,w<0||w===p?'win':'ko',w===p?'fight wob':'fight')).join('')}</div>
   <h1 style="font-size:clamp(34px,10vw,58px)">${w<0?'It’s a draw':esc(G.names[w])+' wins!'}</h1></div>${score()}<p style="text-align:center">Total points: ${G.pts[0]} to ${G.pts[1]}</p>
   <section class="side" style="${me(best.p)}"><header><h3>Best attack of the game</h3><b class="big" style="font-size:24px">${best.t}</b></header><div><p class="said" style="font-size:19px;font-weight:500">${said(best.l,best.p)}</p><p>${esc(G.names[best.p])}, round ${best.r+1}, ${ROOMS[best.l.room].n.replace(/^The/,'the')}</p></div></section>
   ${G.net&&O.slot?`<p style="text-align:center"><b>${esc(them())} can start another game from their phone.</b></p>`:'<button class="go" data-a="again">Fight again</button>'}<div style="text-align:center"><button class="quiet" data-a="quit">Change the setup</button></div>
-  <h3>Every battle</h3><div class="log">${G.log.map((l,r)=>`<div class="card"><h3>${r+1}. ${ROOMS[l.room].n}</h3><div class="art">${art(l,r)}</div>${l.story?`<p>${esc(l.story)}</p>`:''}${[0,1].map(p=>`<p class="said"><b>${esc(G.names[p])}, ${l.sc[p].c+l.sc[p].d}:</b> ${said(l,p)}</p>`).join('')}</div>`).join('')}</div></div>`}
+  <h3>Every battle</h3><div class="log">${G.log.map((l,r)=>`<div class="card"><h3>${r+1}. ${ROOMS[l.room].n}</h3><div class="art">${art(l,r)}</div>${l.story?`<p>${esc(l.story)}</p>`:''}${[0,1].map(p=>`<p class="said"><b>${esc(G.names[p])}, ${l.sc[p].c+l.sc[p].d}:</b> ${said(l,p)}</p>`).join('')}${reportBtn(r)}</div>`).join('')}</div>${G.net?`<div style="text-align:center">${blockBtn()}</div>`:''}</div>`}
 };
 // the picture file is made as soon as the round ends, so sending it is instant
 const canShare=()=>{try{return!!navigator.canShare?.({files:[new File(['x'],'x.png',{type:'image/png'})]})}catch{return false}};
@@ -327,9 +362,10 @@ function draw(){
 }
 setInterval(()=>{const w=$('#wait');if(w)w.textContent=WAIT[(WAIT.indexOf(w.textContent)+1)%WAIT.length]},2600);
 
+const unread=()=>{if(G?.phase==='checking'||G?.phase==='unread'){G.phase='attack';G.left=30000;G.deadline=Date.now()+G.left}}; // reloaded while an attack was being read
 function wake(){ // after a reload or "Continue"
   run++;cpuJob=null;
-  if(G.phase==='pick'||G.phase==='attack')G.deadline=Date.now()+(G.left||30000);
+  unread();if(G.phase==='pick'||G.phase==='attack')G.deadline=Date.now()+(G.left||30000);
   if(cpu()&&!G.cpu&&!['result','final'].includes(G.phase))cpuGo();
   if(G.phase==='judging')judge();else draw();
 }
@@ -338,7 +374,21 @@ function insert(t){const e=$('#atk');if(!e)return;const a=e.selectionStart,b=e.s
 const typed=e=>{G.texts[step().p]=e.value.slice(0,600);save()};
 const A={
   set(b){const{k,v}=b.dataset;set[k]=k==='mode'?v:+v;store.set('set',set);draw();$(`[data-k="${k}"][data-v="${v}"]`)?.focus()},
-  new(){gate(newGame)},
+  new(){if(nameFine())gate(newGame)},
+  recheck(){checkAttack(step().p)},
+  report(b){const r=+b.dataset.r,l=G.log[r];rep={r,l,names:[...G.names],why:'',note:'',net:G.net&&O&&1,them:G.net&&O?them():'',room:O?.code,slot:O?.slot};panel='report';draw()},
+  why(b){rep.why=b.dataset.k;draw();$(`[data-k="${rep.why}"]`)?.focus()},
+  async sendreport(){const x=rep,l=x.l;x.busy=1;x.err='';draw();
+    try{x.sent=(await post('safe',{a:'report',why:x.why,note:x.note,names:x.names,texts:l.texts,story:l.story,remarks:l.sc.map(s=>s.why||''),place:l.room,pid:l.pid,room:x.room,slot:x.slot})).id}
+    catch(e){x.err=e?.code==='offline'?'No connection. Try again in a moment.':e?.code==='limit'?'That’s a lot of reports for now. Write to help@grabtwoandfight.com instead.':'That didn’t send. Try again, or write to help@grabtwoandfight.com.'}
+    x.busy=0;if(panel==='report'&&rep===x){draw();if(x.sent)scrollTo(0,0)}},
+  block(){if(!O){panel='';return draw()}foe={code:O.code,slot:O.slot,key:O.key,name:them()};panel='block';draw()},
+  async blockyes(){const f=foe;f.busy=1;f.err='';draw();
+    try{const j=await post('room',{a:'block',code:f.code,slot:f.slot,key:f.key});if(j.id)store.set('blocked',[...(store.get('blocked')||[]).filter(x=>x.id!==j.id),{id:j.id,name:f.name}]);
+      panel='';if(O?.code===f.code)A.quit();note=`${f.name} is blocked.`;shown='title';draw()}
+    catch(e){f.busy=0;if(e?.code==='gone'||e?.code==='full')f.err='That game is over, so there is nobody to block.';else f.err='That didn’t work. Try again in a moment.';if(panel==='block')draw()}},
+  blocked(){blockedNote='';panel='blocked';draw()},
+  async unblock(b){blockedNote='';try{await post('safe',{a:'unblock',id:b.dataset.id});store.set('blocked',(store.get('blocked')||[]).filter(x=>x.id!==b.dataset.id))}catch{blockedNote='That didn’t work. Try again in a moment.'}draw()},
   ask(){after=null;panel='ask';draw()},shop:openShop,page(b){APP?APP.post('page',b.dataset.p):open('/'+b.dataset.p+'.html')},
   buy(b){if(APP){shop.want=b.dataset.id;return APP.post('buy',shop.want)}
     shopTry(async()=>{const j=await post('shop',{a:'buy',pack:b.dataset.id,room:O?.code});save();location.href=j.url;await new Promise(r=>setTimeout(r,8000))})},
@@ -349,8 +399,8 @@ const A={
   aiyes(){store.set('ai',1);const f=after;panel='';after=null;draw();f?.()},
   aino(){store.set('ai',0);const f=after;panel='';after=null;draw();f?.()},
   again(){if(!G.net)return gate(newGame);if(shop.on&&shop.left<1)return openShop();post('room',{a:'again',code:O.code,slot:0,key:O.key,plan:makePlan(),secs:G.secs}).then(j=>{if(O){O.next=j.meta;netTick();sync()}}).catch(()=>{})},
-  host(b){gate(()=>{b.disabled=true;post('room',{a:'new',name:set.a,plan:makePlan(),secs:set.secs}).then(openRoom).catch(oops)},'host')},
-  join(b){const c=$('#nc')?.value||new URLSearchParams(location.search).get('room')||'';gate(()=>{b.disabled=true;post('room',{a:'join',code:c,name:set.a}).then(openRoom).catch(oops)},'join')},
+  host(b){if(nameFine())gate(()=>{b.disabled=true;post('room',{a:'new',name:set.a,plan:makePlan(),secs:set.secs}).then(openRoom).catch(oops)},'host')},
+  join(b){const c=$('#nc')?.value||new URLSearchParams(location.search).get('room')||'';if(nameFine())gate(()=>{b.disabled=true;post('room',{a:'join',code:c,name:set.a}).then(openRoom).catch(oops)},'join')},
   home(){history.replaceState(null,'','/');draw()},
   share(b){const url=SITE+'/?room='+O.code;if(navigator.share)navigator.share({title:'Grab Two and Fight!',text:'I challenge you to a game of Grab Two and Fight! Room '+O.code,url}).catch(()=>{});else navigator.clipboard.writeText(url).then(()=>b.textContent='Link copied').catch(()=>b.textContent=url)},
   ready(b){mineR().in=srv();b.disabled=true;b.textContent='You’re ready';tell();netTick()},
@@ -381,11 +431,11 @@ for(const e of['touchend','click','keydown'])document.addEventListener(e,()=>mus
 app.addEventListener('pointerdown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]')&&document.activeElement?.id==='atk')e.preventDefault()});
 app.addEventListener('mousedown',e=>{if(e.target.closest('[data-a=add],[data-a=mic]'))e.preventDefault()});
 app.addEventListener('input',e=>{const t=e.target;
-  if(t.id==='atk')typed(t);else if(t.id==='nc'){$('#jn').hidden=t.value.trim().length<4}else if(t.id==='na'||t.id==='nb'){set[t.id[1]]=t.value;store.set('set',set)}
+  if(t.id==='atk')typed(t);else if(t.id==='rn')rep.note=t.value;else if(t.id==='nc'){$('#jn').hidden=t.value.trim().length<4}else if(t.id==='na'||t.id==='nb'){set[t.id[1]]=t.value;store.set('set',set)}
   else if(t.type==='range')$('#o'+t.id.slice(1)).textContent=t.value});
 
 // the browser's own voice and dictation, where it has them
-const oops=e=>{note={gone:'There is no room with that code. Check it and try again.',full:'Two people are already in that room.',offline:'No connection. Try again in a moment.'}[e?.code]||'That didn’t work. Try again.';shown='title';draw()};
+const oops=e=>{note={gone:'There is no room with that code. Check it and try again.',full:'Two people are already in that room.',stopped:'This device can’t use rooms because of a report. Write to help@grabtwoandfight.com if that’s a mistake.',offline:'No connection. Try again in a moment.'}[e?.code]||'That didn’t work. Try again.';shown='title';draw()};
 if('speechSynthesis'in window)tts={stop(){speechSynthesis.cancel()},speak(t){const u=new SpeechSynthesisUtterance(t),on=v=>{speaking=v;music.sync();const b=$('[data-a=speak]');if(b)b.textContent=v?'Stop reading':'Read it out loud'};u.rate=1.05;u.onstart=()=>on(true);u.onend=u.onerror=()=>on(false);speechSynthesis.cancel();speechSynthesis.speak(u);return Promise.resolve()}};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(SR){const rec=new SR();rec.continuous=true;rec.lang=navigator.language||'en-US';
@@ -407,12 +457,12 @@ addEventListener('pageshow',e=>{if(e.persisted){shopChanged({busy:false});count(
 // pick up a two-phone game after a reload
 {const n=store.get('net'),c=new URLSearchParams(location.search).get('room');
   if(n?.O&&(!c||c.toUpperCase()===n.O.code)){O=n.O;O.asking=0;G=n.G;history.replaceState(null,'','?room='+O.code);
-    if(G?.phase==='count')G.at||=srv()+3000;draw();sync()}
+    unread();if(G?.phase==='count')G.at||=srv()+3000;draw();sync()}
   else draw()}
 
 // A page left open from before an update would play by the old rules. Between fights it quietly loads the new one; the game carries on where it was.
 const stamp=()=>fetch('/app.js',{method:'HEAD',cache:'no-store'}).then(r=>r.ok&&r.headers.get('etag')).catch(()=>0);
 let made=0;stamp().then(v=>made=v);
-const idle=()=>!document.hidden&&(G?G.net&&G.phase==='final':!document.activeElement?.matches('input'));
+const idle=()=>!document.hidden&&!panel&&(G?G.net&&G.phase==='final':!document.activeElement?.matches('input'));
 async function renew(){if(!made||!idle())return;const v=await stamp();if(v&&v!==made&&idle())location.reload()}
 document.addEventListener('visibilitychange',renew);setInterval(renew,60000);
