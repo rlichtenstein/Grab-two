@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Grab Two</title>
+<title>Grab Two and Fight!</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Grab two things from a random room. Describe your attack. The judge decides who wins.">
-<meta property="og:title" content="Grab Two">
+<meta property="og:title" content="Grab Two and Fight!">
 <meta property="og:description" content="Grab two things from a random room and describe your most creative, most deadly attack.">
 <meta name="theme-color" content="#ffcf33">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Rubik:wght@400;500;700&display=swap">
-<link rel="modulepreload" href="/rooms.js"><link rel="modulepreload" href="/music.js"><link rel="modulepreload" href="/draw.js"><link rel="modulepreload" href="/comic.js">
+<link rel="modulepreload" href="/rooms.js"><link rel="modulepreload" href="/music.js"><link rel="modulepreload" href="/draw.js"><link rel="modulepreload" href="/comic.js"><link rel="modulepreload" href="/safe.js">
 <style>
 /* One comic palette in both themes: the room sets the ground, ink outlines everything, coral v blue fighters */
 :root{color-scheme:light;--bg:#ffcf33;--ink:#1d1433;--a:#d9301f;--b:#2f6bff;--paper:#fffdf6}
@@ -38,13 +38,18 @@ button{cursor:pointer;touch-action:manipulation}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 
+#tap{position:absolute;top:12px;left:12px;min-height:44px;padding:8px 16px;border:3px solid var(--ink);border-radius:99px;background:#fffdf6;color:var(--ink);font-weight:700;animation:tapin .3s .6s both}@keyframes tapin{from{opacity:0;transform:scale(.8)}}
 .hero{display:block;width:100vw;margin-inline:calc(50% - 50vw);height:clamp(210px,36vh,340px)}
+.splash{display:flex;flex-direction:column;align-items:center;gap:22px;width:100%;min-height:100vh;min-height:100dvh;padding:0 0 32px;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.splash .hero{height:clamp(300px,52vh,560px)}.splash .logo{white-space:nowrap;font:400 clamp(40px,13.5vw,96px)/1.05 "Dela Gothic One",sans-serif;margin-top:auto;animation:pop .5s cubic-bezier(.2,1.6,.5,1) backwards}.splash b{font-size:20px}
+.splash .go{display:grid;place-items:center;max-width:420px;margin-bottom:auto;animation:beat 1.1s ease-in-out infinite}@keyframes beat{50%{transform:scale(1.05)}}
 .opts{display:grid;gap:18px;margin-top:16px}
 fieldset{border:0;margin:0;padding:0}
 legend{font-weight:700;padding:0;margin-bottom:8px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 .seg button{min-height:52px;border:3px solid var(--ink);border-radius:14px;background:var(--paper);font-weight:700;padding:6px;line-height:1.2}
 .seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.pickone{min-height:52px;border:3px solid var(--ink);border-radius:14px;background:var(--paper);font-weight:700;padding:8px 16px;text-align:left}.pickone[aria-pressed=true]{background:var(--ink);color:#fff}
 .seg small{display:block;font-weight:400;font-size:13px}
 .names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .names label{font-weight:700}
@@ -90,12 +95,12 @@ textarea{display:block;width:100%;height:112px;border:4px solid var(--ink);borde
 .wob{animation:wob 1s ease-in-out infinite alternate}@keyframes wob{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
 .log{display:grid;gap:12px}.log p+p{margin-top:6px}
 input[type=range]{width:100%;height:32px;accent-color:var(--me)}
-.comic{display:block;width:100%;max-width:520px;height:auto;margin:auto;border-radius:6px;filter:drop-shadow(0 5px 0 rgba(29,20,51,.3))}.log .comic{margin:10px auto;filter:none}
+.comic{display:block;width:100%;max-width:520px;height:auto;margin:auto;border-radius:6px;filter:drop-shadow(0 5px 0 rgba(29,20,51,.3))}.art{width:100%}.art p{text-align:center;font-weight:700;margin-top:10px}.log .comic{margin:10px auto;filter:none}
 </style>
 </head>
 <body>
 <main id="app"></main>
-<noscript>Grab Two needs JavaScript to run.</noscript>
+<noscript>This game needs JavaScript to run.</noscript>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

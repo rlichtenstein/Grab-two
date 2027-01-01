@@ -2,5 +2,12 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": "public",
-  "functions": { "api/*.js": { "maxDuration": 45 } }
+  "regions": ["iad1"],
+  "functions": { "api/*.js": { "maxDuration": 45 } },
+  "redirects": [
+    { "source": "/", "has": [{ "type": "host", "value": "grab-two-fight.vercel.app" }], "destination": "https://grabtwoandfight.com/", "permanent": false },
+    { "source": "/:page(index\\.html|privacy\\.html|support\\.html)", "has": [{ "type": "host", "value": "grab-two-fight.vercel.app" }], "destination": "https://grabtwoandfight.com/:page", "permanent": false },
+    { "source": "/", "has": [{ "type": "host", "value": "grab-two-beige.vercel.app" }], "destination": "https://grabtwoandfight.com/", "permanent": false },
+    { "source": "/:page(index\\.html|privacy\\.html|support\\.html)", "has": [{ "type": "host", "value": "grab-two-beige.vercel.app" }], "destination": "https://grabtwoandfight.com/:page", "permanent": false }
+  ]
 }

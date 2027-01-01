@@ -2,5 +2,6 @@
   "name": "grab-two",
   "private": true,
   "type": "module",
-  "dependencies": { "@vercel/functions": "^3.4.0" }
+  "scripts": { "dev": "node tools/dev.mjs", "test": "node --test tools/paywall.test.mjs" },
+  "dependencies": { "@neondatabase/serverless": "^1.2.2", "@vercel/functions": "^3.4.0" }
 }
